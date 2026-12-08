@@ -117,7 +117,7 @@ export default function ProfilePage() {
     <div className="social-shell">
       <SocialRail />
 
-      <div className="social-main-wide profile-page">
+      <div className="social-main-narrow profile-page">
         <section className="profile-card">
           <div className="profile-cover" aria-hidden="true" />
 
@@ -127,9 +127,8 @@ export default function ProfilePage() {
                 <Avatar name={username} url={avatarUrl} size="xl" />
               </div>
               <div className="profile-top-actions">
-                <button type="button" className="button button-quiet button-small" onClick={shareProfile}>
-                  <Icon name="share" size={15} />
-                  Partager
+                <button type="button" className="icon-button" onClick={shareProfile} aria-label="Partager le profil" title="Partager le profil">
+                  <Icon name="share" size={18} />
                 </button>
                 {own && features.profiles && (
                   <button type="button" className="button button-secondary button-small" onClick={() => setEditing(true)}>
@@ -155,14 +154,14 @@ export default function ProfilePage() {
             </div>
 
             <div className="profile-stats">
-              <button type="button" className="profile-stat" onClick={() => changeStatus('')}>
+              <div className="profile-stat">
                 <strong>{data?.stats.observations ?? observations.data?.pagination.total ?? 0}</strong>
                 <span>Observations</span>
-              </button>
-              <button type="button" className="profile-stat" onClick={() => changeStatus('IDENTIFIED')}>
+              </div>
+              <div className="profile-stat">
                 <strong>{data?.stats.identifiedObservations ?? 0}</strong>
                 <span>Identifiées</span>
-              </button>
+              </div>
               <div className="profile-stat">
                 <strong>{data?.stats.proposals ?? 0}</strong>
                 <span>Propositions</span>
@@ -190,12 +189,6 @@ export default function ProfilePage() {
                 </button>
               ))}
             </div>
-            {own && (
-              <Link className="button button-small" to="/observations/new">
-                <Icon name="plus" size={15} />
-                Nouvelle observation
-              </Link>
-            )}
           </div>
 
           {observations.isPending && <Loading cards />}
@@ -217,12 +210,12 @@ export default function ProfilePage() {
                 action={own && !status && (
                   <Link className="button" to="/observations/new">
                     <Icon name="plus" size={16} />
-                    Partager ma première observation
+                    Partager une observation
                   </Link>
                 )}
               >
                 {status
-                  ? 'Essayez d’afficher toutes les observations de ce profil.'
+                  ? 'Essayez d’afficher toutes les observations.'
                   : own
                     ? 'Vos photos et identifications apparaîtront ici.'
                     : 'Ce membre n’a pas encore publié d’observation.'}

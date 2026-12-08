@@ -10,6 +10,7 @@ import { localToday } from '../../utils/format'
 import { mapLinkForCoords, parseMapsUrl } from '../../utils/maps'
 import { validateImageFile, validateObservationFields } from '../../utils/validation'
 import type { FieldErrors } from '../../utils/validation'
+import SocialRail from '../layout/SocialRail'
 import { ErrorState } from '../common/Feedback'
 import Icon from '../common/Icon'
 
@@ -283,14 +284,16 @@ export default function ObservationForm() {
   }
 
   return (
-    <div className="composer-page">
-      <header className="page-heading">
-        <Link className="back-link" to="/"><Icon name="back" size={15} />Retour au fil</Link>
-        <h1>Partager une observation</h1>
-        <p>Importez vos photos, indiquez la localisation (GPS ou lien de carte) et partagez vos indices.</p>
-      </header>
+    <div className="social-shell">
+      <SocialRail />
 
-      <div className="form-layout">
+      <div className="social-main-narrow">
+        <header className="page-heading">
+          <Link className="back-link" to="/"><Icon name="back" size={15} />Retour au fil</Link>
+          <h1>Partager une observation</h1>
+          <p>Ajoutez vos photos, votre localisation et quelques détails.</p>
+        </header>
+
         <form id="observation-create" className="form-stack" onSubmit={submit} noValidate>
           {formError && (
             <div role="alert" className="feedback feedback-error">
@@ -607,29 +610,19 @@ export default function ObservationForm() {
               </label>
             </div>
           </section>
-        </form>
 
-        <aside className="form-sidebar">
-          <span className="eyebrow">Vérification</span>
-          <h2 style={{ marginTop: 8 }}>Avant de publier</h2>
-          <p>La localisation et des photos nettes permettent une identification rapide.</p>
-          <ul className="checklist">
-            <li className={photos.length > 0 ? 'done' : ''}><Icon name="check" size={16} />Au moins 1 photo ({photos.length}/5)</li>
-            <li className={locationReady ? 'done' : ''}><Icon name="check" size={16} />GPS autorisé ou lien de carte</li>
-            <li className={categoryId ? 'done' : ''}><Icon name="check" size={16} />Catégorie sélectionnée</li>
-            <li className={observedAt && observedAt <= today ? 'done' : ''}><Icon name="check" size={16} />Date d’observation valide</li>
-          </ul>
-          <button
-            form="observation-create"
-            type="submit"
-            className="button button-full"
-            disabled={mutation.isPending || resolvingMap || !categories.data?.length}
-          >
-            {mutation.isPending ? 'Publication en cours…' : resolvingMap ? 'Lecture du lien…' : 'Publier l’observation'}
-            <Icon name="arrow" size={16} />
-          </button>
-          <p className="draft-note">* Champs obligatoires</p>
-        </aside>
+          <div className="composer-submit-bar">
+            <span className="field-help">* Champs obligatoires</span>
+            <button
+              type="submit"
+              className="button"
+              disabled={mutation.isPending || resolvingMap || !categories.data?.length}
+            >
+              {mutation.isPending ? 'Publication…' : resolvingMap ? 'Lecture du lien…' : 'Publier l’observation'}
+              <Icon name="arrow" size={16} />
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   )

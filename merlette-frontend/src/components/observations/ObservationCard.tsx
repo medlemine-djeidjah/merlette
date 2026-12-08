@@ -8,20 +8,14 @@ import Icon from '../common/Icon'
 import Photo from '../common/Photo'
 import StatusBadge from './StatusBadge'
 
-export default function ObservationCard({
-  observation: o,
-  compact = false,
-}: {
-  observation: Observation
-  compact?: boolean
-}) {
+export default function ObservationCard({ observation: o }: { observation: Observation }) {
   const toast = useToast()
 
   async function sharePost() {
     const url = `${window.location.origin}/observations/${o.id}`
     try {
       await navigator.clipboard.writeText(url)
-      toast.show('Lien de l’observation copié !', 'info')
+      toast.show('Lien copié !', 'info')
     } catch {
       toast.show(url, 'info')
     }
@@ -30,15 +24,13 @@ export default function ObservationCard({
   const displayTitle = o.title || o.identifiedSpecies?.commonName || 'Observation naturaliste'
 
   return (
-    <article className={`post-card ${compact ? 'post-card-compact' : ''}`}>
+    <article className="post-card">
       <header className="post-header">
         <Link to={`/users/${o.author.id}`} className="post-author">
           <Avatar name={o.author.username} url={o.author.avatarUrl} size="md" />
           <div className="post-author-meta">
             <span className="post-author-name">{o.author.username}</span>
             <span className="post-submeta">
-              <span>@{o.author.username}</span>
-              <span>·</span>
               <time dateTime={o.createdAt} title={formatDate(o.createdAt)}>
                 {relativeTime(o.createdAt) || formatDate(o.observedAt, { day: 'numeric', month: 'short' })}
               </time>
@@ -54,10 +46,7 @@ export default function ObservationCard({
             </span>
           </div>
         </Link>
-        <div className="post-badges">
-          <span className="pill pill-subtle">{o.category.name}</span>
-          <StatusBadge status={o.status} />
-        </div>
+        <StatusBadge status={o.status} />
       </header>
 
       <div className="post-copy">
@@ -69,6 +58,7 @@ export default function ObservationCard({
 
       <Link to={`/observations/${o.id}`} className="post-media" aria-label={`Voir ${displayTitle}`}>
         <Photo path={o.coverUrl} alt={displayTitle} />
+        <span className="post-category-chip">{o.category.name}</span>
         {o.status === 'IDENTIFIED' && o.identifiedSpecies && (
           <div className="post-species-chip">
             <Icon name="checkCircle" size={15} />
@@ -95,15 +85,10 @@ export default function ObservationCard({
           <span className="post-action-label">Commenter</span>
         </Link>
 
-        <button type="button" className="post-action-btn" onClick={sharePost} title="Partager le lien">
+        <button type="button" className="post-action-btn post-action-share" onClick={sharePost} title="Partager le lien">
           <Icon name="share" size={16} />
           <span className="post-action-label">Partager</span>
         </button>
-
-        <span className="post-observed-date" title={`Observée le ${formatDate(o.observedAt)}`}>
-          <Icon name="calendar" size={13} />
-          {formatDate(o.observedAt, { day: 'numeric', month: 'short' })}
-        </span>
       </footer>
     </article>
   )

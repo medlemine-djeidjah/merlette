@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
-import { useNotifications } from '../../hooks/useNotifications'
 import Navbar from './Navbar'
 import BrandLogo from '../common/BrandLogo'
 import Icon from '../common/Icon'
@@ -9,7 +8,6 @@ import Icon from '../common/Icon'
 export default function Layout() {
   const { pathname } = useLocation()
   const { user } = useAuth()
-  const unread = useNotifications().data?.count || 0
   const main = useRef<HTMLElement>(null)
   const previous = useRef(pathname)
 
@@ -30,13 +28,12 @@ export default function Layout() {
       </main>
       <footer className="site-footer">
         <span className="footer-brand">
-          <BrandLogo size={20} />
-          Merlette · Science participative
+          <BrandLogo size={18} />
+          Merlette · Le vivant se reconnaît ensemble
         </span>
         <nav aria-label="Pied de page">
-          <Link to="/comment-ca-marche">Comment ça marche</Link>
-          <Link to="/especes">Référentiel</Link>
-          <Link to="/observations/new">Publier</Link>
+          <Link to="/comment-ca-marche">Guide</Link>
+          <Link to="/especes">Espèces</Link>
         </nav>
       </footer>
       <nav className="mobile-tabbar" aria-label="Navigation rapide">
@@ -47,11 +44,7 @@ export default function Layout() {
         </Link>
         {user ? (
           <>
-            <NavLink to="/notifications" className="tabbar-notif">
-              <Icon name="bell" size={20} />
-              {unread > 0 && <span className="tabbar-dot">{unread > 9 ? '9+' : unread}</span>}
-              <span>Alertes</span>
-            </NavLink>
+            <NavLink to="/me/conversations"><Icon name="chat" size={20} /><span>Échanges</span></NavLink>
             <NavLink to={`/users/${user.id}`}><Icon name="user" size={20} /><span>Profil</span></NavLink>
           </>
         ) : (

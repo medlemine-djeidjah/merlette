@@ -18,6 +18,8 @@ interface Props {
   onClose: () => void
 }
 
+type AvatarTab = 'upload' | 'url'
+
 export default function ProfileEditModal({ profileId, initialBio, initialAvatarUrl, onClose }: Props) {
   const { user, accept } = useAuth()
   const toast = useToast()
@@ -25,6 +27,7 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
   const dialog = useRef<HTMLDialogElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
+  const [avatarTab, setAvatarTab] = useState<AvatarTab>('upload')
   const [bio, setBio] = useState(initialBio)
   const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
@@ -69,7 +72,7 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
         cache.invalidateQueries({ queryKey: ['profile-observations'] }),
         cache.invalidateQueries({ queryKey: ['comments'] }),
       ])
-      toast.show('Votre profil a bien été mis à jour !', 'success')
+      toast.show('Profil mis à jour !', 'success')
       onClose()
     },
     onError: err => {
@@ -165,17 +168,15 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
 
   return (
     <dialog
-      className="modal-dialog profile-modal"
+      className="modal-dialog"
       ref={dialog}
-      onCancel={e => {
-        if (busy) e.preventDefault()
-        else onClose()
-      }}
+      onClick={e => { if (e.target === dialog.current && !busy) onClose() }}
+      onCancel={e => { if (busy) e.preventDefault(); else onClose() }}
       aria-labelledby="profile-edit-title"
     >
       <div className="modal-header">
         <div>
-          <span className="eyebrow">Mon compte</span>
+          <span className="eyebrow">Profil</span>
           <h2 id="profile-edit-title">Modifier mon profil</h2>
         </div>
         <button type="button" className="icon-button" disabled={busy} onClick={onClose} aria-label="Fermer">
@@ -183,66 +184,95 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
         </button>
       </div>
 
-      {generalError && (
-        <div role="alert" className="feedback feedback-error" style={{ marginBottom: 16 }}>
-          <Icon name="info" size={18} />
-          <p>{generalError}</p>
-        </div>
-      )}
+      <form id="profile-edit-form" className="modal-form" onSubmit={handleSubmit} noValidate>
+        <div className="modal-body">
+          {generalError && (
+            <div role="alert" className="feedback feedback-error">
+              <Icon name="info" size={18} />
+              <p>{generalError}</p>
+            </div>
+          )}
 
-      <form className="form-stack" onSubmit={handleSubmit} noValidate>
-        <div className="avatar-editor-card">
-          <div className="avatar-editor-preview">
-            {previewObjectUrl ? (
-              <span className="avatar-circle avatar-xl">
-                <img src={previewObjectUrl} alt="Aperçu du nouvel avatar" />
-              </span>
-            ) : (
-              <Avatar name={user?.username || 'M'} url={activePreviewUrl} size="xl" />
-            )}
-            {!previewObjectUrl && avatarUrl.trim() && !errors.avatarUrl && (
-              <img
-                src={avatarUrl.trim()}
-                alt=""
-                className="sr-only"
-                onLoad={() => setUrlBroken(false)}
-                onError={() => setUrlBroken(true)}
-              />
-            )}
-          </div>
+          <div className="avatar-editor-centered">
+            <div className="avatar-editor-ring">
+              {previewObjectUrl ? (
+                <span className="avatar-circle avatar-xl">
+                  <img src={previewObjectUrl} alt="Aperçu du nouvel avatar" />
+                </span>
+              ) : (
+                <Avatar name={user?.username || 'M'} url={activePreviewUrl} size="xl" />
+              )}
+              {!previewObjectUrl && avatarUrl.trim() && !errors.avatarUrl && (
+                <img
+                  src={avatarUrl.trim()}
+                  alt=""
+                  className="sr-only"
+                  onLoad={() => setUrlBroken(false)}
+                  onError={() => setUrlBroken(true)}
+                />
+              )}
+            </div>
 
-          <div className="avatar-editor-controls">
-            <strong>Photo de profil</strong>
-            <p className="field-help">Importez une image (JPEG, PNG, WEBP · 5 Mo max) ou indiquez une URL.</p>
-            <div className="avatar-editor-buttons">
-              <button
-                type="button"
-                className="button button-secondary button-small"
-                disabled={busy}
-                onClick={() => fileInput.current?.click()}
-              >
-                <Icon name="upload" size={15} />
-                {selectedFile ? 'Changer le fichier' : 'Importer une photo'}
+            <div className="segmented-control" role="tablist" aria-label="Source de la photo de profil">
+              <button type="button" role="tab" aria-selected={avatarTab === 'upload'} className={avatarTab === 'upload' ? 'active' : ''} onClick={() => setAvatarTab('upload')}>
+                <Icon name="upload" size={14} /> Importer
               </button>
-              {hasAvatar && (
+              <button type="button" role="tab" aria-selected={avatarTab === 'url'} className={avatarTab === 'url' ? 'active' : ''} onClick={() => setAvatarTab('url')}>
+                Lien URL
+              </button>
+            </div>
+
+            {avatarTab === 'upload' ? (
+              <div className="avatar-upload-row">
                 <button
                   type="button"
-                  className="button button-quiet button-small"
+                  className="button button-secondary button-small"
                   disabled={busy}
-                  onClick={handleRemoveAvatar}
+                  onClick={() => fileInput.current?.click()}
                 >
-                  <Icon name="trash" size={14} />
-                  Retirer
+                  <Icon name="camera" size={15} />
+                  {selectedFile ? 'Changer le fichier' : 'Choisir une photo'}
                 </button>
-              )}
-              <input
-                ref={fileInput}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="sr-only"
-                onChange={handleFileChange}
-              />
-            </div>
+                {hasAvatar && (
+                  <button type="button" className="text-link danger-link" disabled={busy} onClick={handleRemoveAvatar}>
+                    Retirer
+                  </button>
+                )}
+                <input
+                  ref={fileInput}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={handleFileChange}
+                />
+              </div>
+            ) : (
+              <div className="avatar-url-wrap">
+                <label className={`field ${errors.avatarUrl ? 'field-invalid' : ''}`}>
+                  <span className="sr-only">Adresse URL de l’avatar</span>
+                  <input
+                    type="url"
+                    value={selectedFile ? '' : avatarUrl}
+                    onChange={e => handleUrlChange(e.target.value)}
+                    placeholder="https://exemple.fr/mon-avatar.jpg"
+                    maxLength={500}
+                    disabled={busy}
+                    aria-invalid={Boolean(errors.avatarUrl)}
+                  />
+                  {errors.avatarUrl ? (
+                    <span className="field-error" role="alert">{errors.avatarUrl}</span>
+                  ) : urlBroken && avatarUrl.trim() ? (
+                    <span className="field-error" role="alert">Cette adresse ne charge pas d’image valide.</span>
+                  ) : null}
+                </label>
+                {hasAvatar && (
+                  <button type="button" className="text-link danger-link" disabled={busy} onClick={handleRemoveAvatar}>
+                    Retirer la photo
+                  </button>
+                )}
+              </div>
+            )}
+
             {selectedFile && (
               <span className="file-chip">
                 <Icon name="check" size={13} />
@@ -251,71 +281,53 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
             )}
             {errors.avatar && <p className="field-error" role="alert">{errors.avatar}</p>}
           </div>
+
+          <label className={`field ${errors.bio ? 'field-invalid' : ''}`}>
+            <span className="field-label-row">
+              <span>Biographie</span>
+              <span className={`char-counter ${bio.length > 450 ? 'near-limit' : ''}`}>{bio.length} / 500</span>
+            </span>
+            <textarea
+              value={bio}
+              onChange={e => {
+                setBio(e.target.value)
+                const err = validateBio(e.target.value)
+                setErrors(prev => {
+                  const next = { ...prev }
+                  if (err) next.bio = err
+                  else delete next.bio
+                  return next
+                })
+              }}
+              rows={3}
+              maxLength={520}
+              disabled={busy}
+              placeholder="Parlez de vos sorties nature, de vos espèces préférées…"
+              aria-invalid={Boolean(errors.bio)}
+            />
+            {errors.bio && <span className="field-error" role="alert">{errors.bio}</span>}
+          </label>
+
+          {user && (
+            <div className="account-readonly-box">
+              <div>
+                <span className="readonly-label">Identifiant</span>
+                <strong>@{user.username}</strong>
+              </div>
+              <div>
+                <span className="readonly-label">E-mail</span>
+                <strong>{user.email}</strong>
+              </div>
+            </div>
+          )}
         </div>
 
-        <label className={`field ${errors.avatarUrl ? 'field-invalid' : ''}`}>
-          <span>Ou adresse URL de l’avatar <span className="optional">Facultatif</span></span>
-          <input
-            type="url"
-            value={selectedFile ? '' : avatarUrl}
-            onChange={e => handleUrlChange(e.target.value)}
-            placeholder="https://exemple.fr/mon-avatar.jpg"
-            maxLength={500}
-            disabled={busy}
-            aria-invalid={Boolean(errors.avatarUrl)}
-          />
-          {errors.avatarUrl ? (
-            <span className="field-error" role="alert">{errors.avatarUrl}</span>
-          ) : urlBroken && avatarUrl.trim() ? (
-            <span className="field-error" role="alert">Cette URL ne charge pas d’image valide.</span>
-          ) : null}
-        </label>
-
-        <label className={`field ${errors.bio ? 'field-invalid' : ''}`}>
-          <span className="field-label-row">
-            <span>Biographie</span>
-            <span className={`char-counter ${bio.length > 450 ? 'near-limit' : ''}`}>{bio.length} / 500</span>
-          </span>
-          <textarea
-            value={bio}
-            onChange={e => {
-              setBio(e.target.value)
-              const err = validateBio(e.target.value)
-              setErrors(prev => {
-                const next = { ...prev }
-                if (err) next.bio = err
-                else delete next.bio
-                return next
-              })
-            }}
-            rows={4}
-            maxLength={520}
-            disabled={busy}
-            placeholder="Parlez de vos sorties nature, de vos espèces préférées ou de votre région…"
-            aria-invalid={Boolean(errors.bio)}
-          />
-          {errors.bio && <span className="field-error" role="alert">{errors.bio}</span>}
-        </label>
-
-        {user && (
-          <div className="account-readonly-box">
-            <div>
-              <span className="readonly-label">Identifiant</span>
-              <strong>@{user.username}</strong>
-            </div>
-            <div>
-              <span className="readonly-label">E-mail</span>
-              <strong>{user.email}</strong>
-            </div>
-          </div>
-        )}
-
-        <div className="dialog-actions">
+        <div className="modal-footer">
           <button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>
             Annuler
           </button>
           <button type="submit" className="button" disabled={busy}>
-            {busy ? 'Enregistrement…' : 'Enregistrer le profil'}
+            {busy ? 'Enregistrement…' : 'Enregistrer'}
           </button>
         </div>
       </form>

@@ -56,46 +56,29 @@ export default function ObservationFeed({ mine = false }: { mine?: boolean }) {
   return (
     <section id="observations" className="feed-wrapper">
       {mine ? (
-        <header className="page-heading section-heading">
-          <div>
-            <span className="eyebrow">Mon carnet</span>
-            <h1>Mes observations</h1>
-            <p>Toutes les rencontres que vous avez partagées avec la communauté.</p>
-          </div>
-          <Link className="button button-small" to="/observations/new">
-            <Icon name="plus" size={16} />
-            Nouvelle observation
-          </Link>
+        <header className="page-heading">
+          <span className="eyebrow">Mon carnet</span>
+          <h1>Mes observations</h1>
+          <p>Toutes les rencontres que vous avez partagées.</p>
         </header>
       ) : user ? (
-        <div className="composer-card">
-          <Link to={`/users/${user.id}`} aria-label="Mon profil">
-            <Avatar name={user.username} url={user.avatarUrl} size="md" />
-          </Link>
-          <Link to="/observations/new" className="composer-prompt">
-            Qu’avez-vous observé aujourd’hui, {user.username} ?
-          </Link>
-          <Link to="/observations/new" className="button button-small">
-            <Icon name="image" size={16} />
-            <span>Photo</span>
-          </Link>
-        </div>
+        <Link to="/observations/new" className="composer-card" aria-label="Partager une nouvelle observation">
+          <Avatar name={user.username} url={user.avatarUrl} size="md" />
+          <span className="composer-prompt">Qu’avez-vous observé aujourd’hui ?</span>
+          <span className="composer-icon" aria-hidden="true">
+            <Icon name="image" size={18} />
+          </span>
+        </Link>
       ) : (
         <div className="welcome-banner">
           <div className="welcome-banner-copy">
-            <BrandLogo size={36} />
+            <BrandLogo size={34} />
             <div>
               <h1>Le fil du vivant.</h1>
-              <p>Partagez vos photos naturalistes et identifiez les espèces ensemble.</p>
+              <p>Partagez vos observations et identifiez les espèces ensemble.</p>
             </div>
           </div>
-          <div className="welcome-banner-actions">
-            <Link to="/register" className="button button-small">Rejoindre</Link>
-            <Link to="/observations/new" className="button button-secondary button-small">
-              <Icon name="plus" size={15} />
-              Observer
-            </Link>
-          </div>
+          <Link to="/register" className="button button-small">Rejoindre</Link>
         </div>
       )}
 
@@ -113,15 +96,15 @@ export default function ObservationFeed({ mine = false }: { mine?: boolean }) {
             </span>
             {(category || status) && (
               <button type="button" className="text-link" onClick={() => setParams({})}>
-                Réinitialiser les filtres
+                Effacer les filtres
               </button>
             )}
           </div>
 
           {feed.data.data.length ? (
-            <div className={mine ? 'post-stream post-stream-grid' : 'post-stream'}>
+            <div className="post-stream">
               {feed.data.data.map(o => (
-                <ObservationCard key={o.id} observation={o} compact={mine} />
+                <ObservationCard key={o.id} observation={o} />
               ))}
             </div>
           ) : (
@@ -135,8 +118,8 @@ export default function ObservationFeed({ mine = false }: { mine?: boolean }) {
               }
             >
               {category || status
-                ? 'Essayez d’élargir vos filtres de catégorie ou de statut.'
-                : 'Un oiseau sur la fenêtre, une plante sur le sentier ? Partagez votre première découverte.'}
+                ? 'Essayez une autre catégorie ou un autre statut.'
+                : 'Partagez votre première découverte naturaliste.'}
             </EmptyState>
           )}
 
