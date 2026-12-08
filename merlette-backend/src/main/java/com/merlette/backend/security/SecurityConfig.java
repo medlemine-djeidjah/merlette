@@ -38,7 +38,7 @@ public class SecurityConfig {
     private static final RequestMatcher PUBLIC_READ = new OrRequestMatcher(Stream.of(
                     "/api/health",
                     "/api/categories",
-                    "/api/species", "/api/species/*",
+                    "/api/species", "/api/species/*", "/api/species/explore", "/api/species/info",
                     "/api/observations", "/api/observations/**",
                     "/api/users/*",
                     "/uploads/**")

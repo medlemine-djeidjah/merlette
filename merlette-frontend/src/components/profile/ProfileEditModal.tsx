@@ -5,7 +5,7 @@ import { updateProfile, uploadAvatar } from '../../api/users'
 import { TOKEN_KEY, errorMessage, extractFieldErrors } from '../../api/client'
 import { useAuth } from '../../hooks/useAuth'
 import { useToast } from '../../context/toast'
-import { validateAvatarUrl, validateBio, validateImageFile } from '../../utils/validation'
+import { validateBio, validateImageFile } from '../../utils/validation'
 import type { FieldErrors } from '../../utils/validation'
 import type { User } from '../../types'
 import Avatar from '../common/Avatar'
@@ -18,8 +18,6 @@ interface Props {
   onClose: () => void
 }
 
-type AvatarTab = 'upload' | 'url'
-
 export default function ProfileEditModal({ profileId, initialBio, initialAvatarUrl, onClose }: Props) {
   const { user, accept } = useAuth()
   const toast = useToast()
@@ -27,13 +25,10 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
   const dialog = useRef<HTMLDialogElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
-  const [avatarTab, setAvatarTab] = useState<AvatarTab>('upload')
   const [bio, setBio] = useState(initialBio)
-  const [avatarUrl, setAvatarUrl] = useState(initialAvatarUrl)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null)
   const [removeRequested, setRemoveRequested] = useState(false)
-  const [urlBroken, setUrlBroken] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [generalError, setGeneralError] = useState('')
 
@@ -49,18 +44,16 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
 
   const saveMutation = useMutation({
     mutationFn: async (): Promise<User> => {
-      let latest: User | null = null
       if (selectedFile) {
-        latest = await uploadAvatar(selectedFile)
+        const uploaded = await uploadAvatar(selectedFile)
         if (bio.trim() !== initialBio.trim()) {
-          latest = await updateProfile({ bio: bio.trim() })
+          return updateProfile({ bio: bio.trim() })
         }
-        return latest
+        return uploaded
       }
-      const nextAvatar = removeRequested ? '' : avatarUrl.trim()
       return updateProfile({
         bio: bio.trim(),
-        avatarUrl: nextAvatar,
+        ...(removeRequested ? { avatarUrl: '' } : {}),
       })
     },
     onSuccess: async updated => {
@@ -72,7 +65,7 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
         cache.invalidateQueries({ queryKey: ['profile-observations'] }),
         cache.invalidateQueries({ queryKey: ['comments'] }),
       ])
-      toast.show('Profil mis à jour !', 'success')
+      toast.show('Profil mis à jour', 'success')
       onClose()
     },
     onError: err => {
@@ -92,33 +85,11 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
       return
     }
     if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl)
-    const nextUrl = URL.createObjectURL(file)
-    setPreviewObjectUrl(nextUrl)
+    setPreviewObjectUrl(URL.createObjectURL(file))
     setSelectedFile(file)
     setRemoveRequested(false)
-    setUrlBroken(false)
     setErrors(prev => {
       const next = { ...prev }
-      delete next.avatar
-      delete next.avatarUrl
-      return next
-    })
-  }
-
-  function handleUrlChange(value: string) {
-    if (previewObjectUrl) {
-      URL.revokeObjectURL(previewObjectUrl)
-      setPreviewObjectUrl(null)
-    }
-    setSelectedFile(null)
-    setRemoveRequested(false)
-    setUrlBroken(false)
-    setAvatarUrl(value)
-    const err = validateAvatarUrl(value)
-    setErrors(prev => {
-      const next = { ...prev }
-      if (err) next.avatarUrl = err
-      else delete next.avatarUrl
       delete next.avatar
       return next
     })
@@ -130,13 +101,10 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
       setPreviewObjectUrl(null)
     }
     setSelectedFile(null)
-    setAvatarUrl('')
     setRemoveRequested(true)
-    setUrlBroken(false)
     setErrors(prev => {
       const next = { ...prev }
       delete next.avatar
-      delete next.avatarUrl
       return next
     })
   }
@@ -144,18 +112,9 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setGeneralError('')
-    const nextErrors: FieldErrors = {}
     const bioErr = validateBio(bio)
-    if (bioErr) nextErrors.bio = bioErr
-    if (!selectedFile && !removeRequested) {
-      const urlErr = validateAvatarUrl(avatarUrl)
-      if (urlErr) nextErrors.avatarUrl = urlErr
-      else if (avatarUrl.trim() && urlBroken) {
-        nextErrors.avatarUrl = 'Impossible de charger cette image. Vérifiez l’adresse ou importez un fichier.'
-      }
-    }
-    if (Object.keys(nextErrors).length) {
-      setErrors(nextErrors)
+    if (bioErr) {
+      setErrors({ bio: bioErr })
       return
     }
     setErrors({})
@@ -163,7 +122,7 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
   }
 
   const busy = saveMutation.isPending
-  const activePreviewUrl = removeRequested ? null : previewObjectUrl || avatarUrl.trim() || null
+  const activePreviewUrl = removeRequested ? null : previewObjectUrl || initialAvatarUrl || null
   const hasAvatar = Boolean(activePreviewUrl)
 
   return (
@@ -181,7 +140,7 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
         </button>
       </div>
 
-      <form id="profile-edit-form" className="modal-form" onSubmit={handleSubmit} noValidate>
+      <form className="modal-form" onSubmit={handleSubmit} noValidate>
         <div className="modal-body">
           {generalError && (
             <div role="alert" className="feedback feedback-error">
@@ -199,76 +158,31 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
               ) : (
                 <Avatar name={user?.username || 'M'} url={activePreviewUrl} size="xl" />
               )}
-              {!previewObjectUrl && avatarUrl.trim() && !errors.avatarUrl && (
-                <img
-                  src={avatarUrl.trim()}
-                  alt=""
-                  className="sr-only"
-                  onLoad={() => setUrlBroken(false)}
-                  onError={() => setUrlBroken(true)}
-                />
-              )}
             </div>
 
-            <div className="segmented-control" role="tablist" aria-label="Source de la photo de profil">
-              <button type="button" role="tab" aria-selected={avatarTab === 'upload'} className={avatarTab === 'upload' ? 'active' : ''} onClick={() => setAvatarTab('upload')}>
-                <Icon name="upload" size={14} /> Importer
+            <div className="avatar-upload-row">
+              <button
+                type="button"
+                className="button button-secondary button-small"
+                disabled={busy}
+                onClick={() => fileInput.current?.click()}
+              >
+                <Icon name="camera" size={15} />
+                {hasAvatar ? 'Changer la photo' : 'Ajouter une photo'}
               </button>
-              <button type="button" role="tab" aria-selected={avatarTab === 'url'} className={avatarTab === 'url' ? 'active' : ''} onClick={() => setAvatarTab('url')}>
-                Lien URL
-              </button>
-            </div>
-
-            {avatarTab === 'upload' ? (
-              <div className="avatar-upload-row">
-                <button
-                  type="button"
-                  className="button button-secondary button-small"
-                  disabled={busy}
-                  onClick={() => fileInput.current?.click()}
-                >
-                  <Icon name="camera" size={15} />
-                  {selectedFile ? 'Changer le fichier' : 'Choisir une photo'}
+              {hasAvatar && (
+                <button type="button" className="text-link danger-link" disabled={busy} onClick={handleRemoveAvatar}>
+                  Retirer
                 </button>
-                {hasAvatar && (
-                  <button type="button" className="text-link danger-link" disabled={busy} onClick={handleRemoveAvatar}>
-                    Retirer
-                  </button>
-                )}
-                <input
-                  ref={fileInput}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="sr-only"
-                  onChange={handleFileChange}
-                />
-              </div>
-            ) : (
-              <div className="avatar-url-wrap">
-                <label className={`field ${errors.avatarUrl ? 'field-invalid' : ''}`}>
-                  <span className="sr-only">Adresse URL de l’avatar</span>
-                  <input
-                    type="url"
-                    value={selectedFile ? '' : avatarUrl}
-                    onChange={e => handleUrlChange(e.target.value)}
-                    placeholder="https://exemple.fr/mon-avatar.jpg"
-                    maxLength={500}
-                    disabled={busy}
-                    aria-invalid={Boolean(errors.avatarUrl)}
-                  />
-                  {errors.avatarUrl ? (
-                    <span className="field-error" role="alert">{errors.avatarUrl}</span>
-                  ) : urlBroken && avatarUrl.trim() ? (
-                    <span className="field-error" role="alert">Cette adresse ne charge pas d’image valide.</span>
-                  ) : null}
-                </label>
-                {hasAvatar && (
-                  <button type="button" className="text-link danger-link" disabled={busy} onClick={handleRemoveAvatar}>
-                    Retirer la photo
-                  </button>
-                )}
-              </div>
-            )}
+              )}
+              <input
+                ref={fileInput}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                onChange={handleFileChange}
+              />
+            </div>
 
             {selectedFile && (
               <span className="file-chip">
@@ -299,7 +213,7 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
               rows={3}
               maxLength={520}
               disabled={busy}
-              placeholder="Parlez de vos sorties nature, de vos espèces préférées…"
+              placeholder="Quelques mots sur vous…"
               aria-invalid={Boolean(errors.bio)}
             />
             {errors.bio && <span className="field-error" role="alert">{errors.bio}</span>}
