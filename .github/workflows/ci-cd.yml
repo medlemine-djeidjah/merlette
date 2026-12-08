@@ -1,0 +1,111 @@
+name: CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  backend-ci:
+    name: Backend CI (Maven + Testcontainers)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: merlette-backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: merlette-backend/pom.xml
+
+      - name: Run backend tests
+        run: |
+          chmod +x mvnw
+          ./mvnw test -B
+
+  frontend-ci:
+    name: Frontend CI (Lint + Build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: merlette-frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: merlette-frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint frontend
+        run: npm run lint
+
+      - name: Build frontend
+        env:
+          VITE_API_URL: /api
+          VITE_IDENTIFICATION_ENABLED: 'true'
+          VITE_COMMENTS_ENABLED: 'true'
+          VITE_NOTIFICATIONS_ENABLED: 'true'
+          VITE_PROFILES_ENABLED: 'true'
+          VITE_CONVERSATIONS_ENABLED: 'true'
+          VITE_MANAGEMENT_ENABLED: 'true'
+          VITE_DELETION_ENABLED: 'true'
+          VITE_ADMINISTRATION_ENABLED: 'true'
+        run: npm run build
+
+  deploy:
+    name: Deploy to Production VPS
+    needs: [backend-ci, frontend-ci]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: http://vps-60d895f0.vps.ovh.net
+    steps:
+      - name: Deploy via SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          SSH_KEY_FILE=$(mktemp)
+          trap 'rm -f "$SSH_KEY_FILE"' EXIT
+          printf '%s\n' "$VPS_SSH_KEY" > "$SSH_KEY_FILE"
+          chmod 600 "$SSH_KEY_FILE"
+
+          ssh -i "$SSH_KEY_FILE" \
+            -p "${VPS_PORT:-22}" \
+            -o StrictHostKeyChecking=accept-new \
+            -o BatchMode=yes \
+            "${VPS_USER}@${VPS_HOST}" '
+              set -euo pipefail
+              cd /opt/merlette
+              git fetch origin main
+              git reset --hard origin/main
+              docker compose up -d --build --wait --remove-orphans
+              docker image prune -f
+              curl -fsS http://127.0.0.1/api/health
+              echo ""
+              curl -fsSI http://127.0.0.1/ | head -n 1
+            '
