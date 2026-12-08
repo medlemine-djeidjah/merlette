@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
+import BrandLogo from '../common/BrandLogo'
 import Icon from '../common/Icon'
 import Avatar from '../common/Avatar'
 import NotificationBell from '../notifications/NotificationBell'
@@ -11,7 +12,7 @@ export default function Navbar() {
   const mobileOpen = menuAt === location.key
   function closeMenu() { setMenuAt(null) }
   return <header className="site-header"><div className="header-inner">
-    <Link to="/" className="brand" aria-label="Merlette, accueil"><span className="brand-mark"><Icon name="leaf" size={29} /></span><span><span className="brand-name">merlette</span><span className="brand-tagline">Le vivant se reconnaît ensemble.</span></span></Link>
+    <Link to="/" className="brand" aria-label="Merlette, accueil"><span className="brand-mark"><BrandLogo size={38} /></span><span><span className="brand-name">merlette</span><span className="brand-tagline">Le vivant se reconnaît ensemble.</span></span></Link>
     <nav className="top-nav" aria-label="Navigation principale">
       <NavLink to="/" end>Explorer</NavLink><NavLink to="/comment-ca-marche">Comment ça marche</NavLink><NavLink className="nav-secondary" to="/especes">Les espèces</NavLink>
     </nav>

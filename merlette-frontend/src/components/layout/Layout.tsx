@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import Navbar from './Navbar'
-import Icon from '../common/Icon'
+import BrandLogo from '../common/BrandLogo'
 export default function Layout() {
   const { pathname } = useLocation()
   const main = useRef<HTMLElement>(null)
@@ -14,6 +14,6 @@ export default function Layout() {
   }, [pathname])
   return <><a className="skip-link" href="#main-content">Aller au contenu</a><Navbar />
     <main className="main-content" id="main-content" ref={main} tabIndex={-1}><Outlet /></main>
-    <footer className="site-footer"><span className="footer-brand"><Icon name="leaf" size={17} />Merlette · Un carnet du vivant, écrit ensemble.</span><nav aria-label="Pied de page"><Link to="/comment-ca-marche">Le projet</Link><Link to="/observations/new">Contribuer</Link><span>Science participative</span></nav></footer>
+    <footer className="site-footer"><span className="footer-brand"><BrandLogo size={22} />Merlette · Un carnet du vivant, écrit ensemble.</span><nav aria-label="Pied de page"><Link to="/comment-ca-marche">Le projet</Link><Link to="/observations/new">Contribuer</Link><span>Science participative</span></nav></footer>
   </>
 }
