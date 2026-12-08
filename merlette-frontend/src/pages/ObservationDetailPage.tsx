@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../context/toast'
 import { features } from '../config/features'
 import { formatDate, relativeTime } from '../utils/format'
+import { isHttpUrl, mapLinkForCoords } from '../utils/maps'
 import SocialRail from '../components/layout/SocialRail'
 import Icon from '../components/common/Icon'
 import Avatar from '../components/common/Avatar'
@@ -178,9 +179,25 @@ export default function ObservationDetailPage() {
 
               <div className="meta-chips">
                 <span className="meta-chip"><Icon name="calendar" size={14} />Observée le {formatDate(o.observedAt)}</span>
-                {o.locationName && <span className="meta-chip"><Icon name="pin" size={14} />{o.locationName}</span>}
+                {o.locationName && (
+                  isHttpUrl(o.locationName) ? (
+                    <a className="meta-chip meta-chip-link" href={o.locationName} target="_blank" rel="noreferrer">
+                      <Icon name="pin" size={14} />Ouvrir sur la carte ↗
+                    </a>
+                  ) : (
+                    <span className="meta-chip"><Icon name="pin" size={14} />{o.locationName}</span>
+                  )
+                )}
                 {o.latitude != null && o.longitude != null && (
-                  <span className="meta-chip"><Icon name="locate" size={14} />{o.latitude.toFixed(4)}, {o.longitude.toFixed(4)}</span>
+                  <a
+                    className="meta-chip meta-chip-link"
+                    href={mapLinkForCoords(o.latitude, o.longitude)}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <Icon name="locate" size={14} />
+                    {o.latitude.toFixed(4)}, {o.longitude.toFixed(4)} · Carte ↗
+                  </a>
                 )}
               </div>
             </div>

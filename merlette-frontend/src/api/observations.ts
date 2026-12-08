@@ -8,3 +8,6 @@ export async function updateObservation(id: number, input: Record<string, string
 export async function deleteObservation(id: number) { await api.delete(`/observations/${id}`) }
 export async function addPhotos(id: number, input: FormData) { return (await api.post(`/observations/${id}/photos`, input)).data }
 export async function deletePhoto(id: number, photoId: number) { await api.delete(`/observations/${id}/photos/${photoId}`) }
+export async function resolveMapsUrl(url: string) {
+  return (await api.post<{ resolvedUrl: string; latitude: number | null; longitude: number | null }>('/location/resolve', { url })).data
+}

@@ -1,4 +1,5 @@
 import { localToday } from './format'
+import { parseMapsUrl } from './maps'
 
 export type FieldErrors = Record<string, string>
 
@@ -81,6 +82,8 @@ export interface ObservationInput {
   description: string
   latitude: string
   longitude: string
+  mapsUrl?: string
+  requireLocation?: boolean
 }
 
 export function validateObservationFields(input: ObservationInput): FieldErrors {
@@ -98,10 +101,8 @@ export function validateObservationFields(input: ObservationInput): FieldErrors 
   const hasLat = input.latitude.trim() !== ''
   const hasLng = input.longitude.trim() !== ''
   if (hasLat !== hasLng) {
-    errors.latitude = hasLat ? '' : 'Renseignez aussi la latitude.'
-    errors.longitude = hasLng ? '' : 'Renseignez aussi la longitude.'
-    if (!errors.latitude) delete errors.latitude
-    if (!errors.longitude) delete errors.longitude
+    if (!hasLat) errors.latitude = 'Renseignez aussi la latitude.'
+    if (!hasLng) errors.longitude = 'Renseignez aussi la longitude.'
   }
   if (hasLat) {
     const lat = Number(input.latitude)
@@ -110,6 +111,20 @@ export function validateObservationFields(input: ObservationInput): FieldErrors 
   if (hasLng) {
     const lng = Number(input.longitude)
     if (Number.isNaN(lng) || lng < -180 || lng > 180) errors.longitude = 'Longitude comprise entre -180 et 180.'
+  }
+
+  const mapsUrl = (input.mapsUrl || '').trim()
+  const parsedMap = mapsUrl ? parseMapsUrl(mapsUrl) : null
+  if (mapsUrl && !parsedMap?.validUrl) {
+    errors.mapsUrl = 'Saisissez un lien de carte valide commençant par https:// (Google Maps, Apple Plans, OpenStreetMap, Waze, etc.).'
+  }
+
+  if (input.requireLocation) {
+    const hasValidGps = hasLat && hasLng && !errors.latitude && !errors.longitude
+    const hasValidMapUrl = Boolean(parsedMap?.validUrl)
+    if (!hasValidGps && !hasValidMapUrl) {
+      errors.location = 'Autorisez la localisation GPS ou collez un lien de carte (Google Maps, Apple Plans, OpenStreetMap, etc.).'
+    }
   }
   return errors
 }

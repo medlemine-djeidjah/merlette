@@ -637,6 +637,8 @@ button.profile-stat:hover strong, button.profile-stat:hover span { color: var(--
   border-radius: 999px; background: var(--surface-soft); border: 1px solid var(--line);
   font-size: 0.81rem; color: var(--muted);
 }
+.meta-chip-link { color: var(--green); font-weight: 600; transition: border-color 0.14s ease, background 0.14s ease; }
+.meta-chip-link:hover { border-color: var(--green); background: var(--light); }
 
 .detail-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
 .detail-section h2 { font-size: 1.15rem; }
@@ -773,6 +775,15 @@ button.profile-stat:hover strong, button.profile-stat:hover span { color: var(--
 }
 .coordinates-toggle summary { cursor: pointer; font-weight: 600; font-size: 0.87rem; }
 .coords-body { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; align-items: flex-start; }
+.location-status-box {
+  padding: 14px 16px; border-radius: var(--radius-sm);
+  border: 1px solid var(--line); background: var(--surface-soft);
+}
+.location-status-box.is-ok { border-color: var(--success-line); background: var(--success-bg); }
+.location-status-box.is-ok svg { color: var(--green); }
+.location-status-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.location-fallback-note { display: flex; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.segmented-control button { display: inline-flex; align-items: center; gap: 6px; }
 
 /* ---------- Auth Pages ---------- */
 .auth-layout {

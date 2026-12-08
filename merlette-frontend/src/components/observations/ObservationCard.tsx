@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import type { Observation } from '../../types'
 import { formatDate, relativeTime } from '../../utils/format'
+import { isHttpUrl } from '../../utils/maps'
 import { useToast } from '../../context/toast'
 import Avatar from '../common/Avatar'
 import Icon from '../common/Icon'
@@ -46,7 +47,7 @@ export default function ObservationCard({
                   <span>·</span>
                   <span className="post-location">
                     <Icon name="pin" size={12} />
-                    {o.locationName}
+                    {isHttpUrl(o.locationName) ? 'Position sur carte' : o.locationName}
                   </span>
                 </>
               )}
