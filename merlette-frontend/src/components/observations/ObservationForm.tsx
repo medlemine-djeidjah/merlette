@@ -3,11 +3,11 @@ import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router'
 import { getCategories } from '../../api/categories'
-import { createObservation, resolveMapsUrl } from '../../api/observations'
+import { createObservation, resolveMapsUrl, reverseGeocode } from '../../api/observations'
 import { errorMessage, extractFieldErrors } from '../../api/client'
 import { useToast } from '../../context/toast'
 import { localToday } from '../../utils/format'
-import { mapLinkForCoords, parseMapsUrl } from '../../utils/maps'
+import { extractPlaceFromMapsUrl, mapLinkForCoords, parseMapsUrl } from '../../utils/maps'
 import { validateImageFile, validateObservationFields } from '../../utils/validation'
 import type { FieldErrors } from '../../utils/validation'
 import SocialRail from '../layout/SocialRail'
@@ -27,11 +27,13 @@ export default function ObservationForm() {
   const [today] = useState(localToday)
   const [observedAt, setObservedAt] = useState(today)
   const [locationName, setLocationName] = useState('')
+  const [editingLocationName, setEditingLocationName] = useState(false)
+  const locationEditedByUser = useRef(false)
+  const [geocoding, setGeocoding] = useState(false)
   const [description, setDescription] = useState('')
 
   const [locationMode, setLocationMode] = useState<LocationMode>(() => (typeof navigator !== 'undefined' && 'geolocation' in navigator ? 'gps' : 'url'))
   const [gpsState, setGpsState] = useState<GpsState>(() => (typeof navigator !== 'undefined' && 'geolocation' in navigator ? 'requesting' : 'unavailable'))
-  const [gpsReason, setGpsReason] = useState('')
   const [latitude, setLatitude] = useState('')
   const [longitude, setLongitude] = useState('')
   const [mapsUrl, setMapsUrl] = useState('')
@@ -62,70 +64,78 @@ export default function ObservationForm() {
     })
   }, [])
 
+  const fillPlaceFromCoords = useCallback(async (lat: number, lng: number, urlHint?: string) => {
+    if (locationEditedByUser.current) return
+    const fromUrl = urlHint ? extractPlaceFromMapsUrl(urlHint) : null
+    if (fromUrl) {
+      setLocationName(fromUrl)
+      return
+    }
+    setGeocoding(true)
+    try {
+      const res = await reverseGeocode(lat, lng)
+      if (!locationEditedByUser.current && res.placeName) {
+        setLocationName(res.placeName)
+      }
+    } catch {
+      // Optional best-effort geocoding
+    } finally {
+      setGeocoding(false)
+    }
+  }, [])
+
   const requestGps = useCallback((silentError = false) => {
     if (!navigator.geolocation) {
       setGpsState('unavailable')
-      setGpsReason('La géolocalisation n’est pas supportée par ce navigateur.')
       setLocationMode('url')
       return
     }
     setGpsState('requesting')
-    setGpsReason('')
     navigator.geolocation.getCurrentPosition(
       pos => {
-        setLatitude(pos.coords.latitude.toFixed(6))
-        setLongitude(pos.coords.longitude.toFixed(6))
+        const lat = pos.coords.latitude
+        const lng = pos.coords.longitude
+        setLatitude(lat.toFixed(6))
+        setLongitude(lng.toFixed(6))
         setGpsState('granted')
         setLocationMode('gps')
         clearField('location')
         clearField('latitude')
         clearField('longitude')
-        if (!silentError) toast.show('Position GPS détectée !', 'success')
+        void fillPlaceFromCoords(lat, lng)
+        if (!silentError) toast.show('Position GPS détectée', 'success')
       },
       err => {
-        const denied = err.code === err.PERMISSION_DENIED
-        setGpsState(denied ? 'denied' : 'unavailable')
-        setGpsReason(
-          denied
-            ? 'Autorisation GPS refusée ou bloquée par le navigateur. Collez un lien de carte (Google Maps, Apple Plans, OpenStreetMap, Waze…) ci-dessous.'
-            : 'Position GPS indisponible pour le moment. Collez un lien de carte ci-dessous ou réessayez.',
-        )
+        setGpsState(err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable')
         setLocationMode('url')
-        if (!silentError) toast.show('GPS non autorisé — utilisez un lien de carte à la place.', 'info')
+        if (!silentError) toast.show('GPS indisponible — collez un lien de carte', 'info')
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     )
-  }, [clearField, toast])
+  }, [clearField, fillPlaceFromCoords, toast])
 
-  // Request GPS permission automatically on mount (callbacks update state asynchronously)
   useEffect(() => {
     if (didAutoRequest.current || !navigator.geolocation) return
     didAutoRequest.current = true
     navigator.geolocation.getCurrentPosition(
       pos => {
-        setLatitude(pos.coords.latitude.toFixed(6))
-        setLongitude(pos.coords.longitude.toFixed(6))
+        const lat = pos.coords.latitude
+        const lng = pos.coords.longitude
+        setLatitude(lat.toFixed(6))
+        setLongitude(lng.toFixed(6))
         setGpsState('granted')
         setLocationMode('gps')
         clearField('location')
-        clearField('latitude')
-        clearField('longitude')
+        void fillPlaceFromCoords(lat, lng)
       },
       err => {
-        const denied = err.code === err.PERMISSION_DENIED
-        setGpsState(denied ? 'denied' : 'unavailable')
-        setGpsReason(
-          denied
-            ? 'Autorisation GPS refusée ou bloquée par le navigateur. Collez un lien de carte (Google Maps, Apple Plans, OpenStreetMap, Waze…) ci-dessous.'
-            : 'Position GPS indisponible pour le moment. Collez un lien de carte ci-dessous ou réessayez.',
-        )
+        setGpsState(err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable')
         setLocationMode('url')
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
     )
-  }, [clearField])
+  }, [clearField, fillPlaceFromCoords])
 
-  // Resolve short map links (e.g. maps.app.goo.gl) asynchronously via backend
   useEffect(() => {
     if (locationMode !== 'url') return
     const trimmed = mapsUrl.trim()
@@ -144,6 +154,9 @@ export default function ObservationForm() {
         } else {
           setLatitude('')
           setLongitude('')
+        }
+        if (resolved.placeName && !locationEditedByUser.current) {
+          setLocationName(resolved.placeName)
         }
       } catch {
         if (!cancelled) {
@@ -170,6 +183,7 @@ export default function ObservationForm() {
       setLatitude(parsed.latitude.toFixed(6))
       setLongitude(parsed.longitude.toFixed(6))
       setResolvingMap(false)
+      void fillPlaceFromCoords(parsed.latitude, parsed.longitude, value)
     } else if (!parsed.needsResolve) {
       setLatitude('')
       setLongitude('')
@@ -190,7 +204,7 @@ export default function ObservationForm() {
       }
     }
     if (photos.length + unique.length > 5) {
-      setErrors(prev => ({ ...prev, photos: 'Maximum 5 photos par observation. Retirez-en une avant d’en ajouter.' }))
+      setErrors(prev => ({ ...prev, photos: '5 photos maximum.' }))
       return
     }
     clearField('photos')
@@ -242,9 +256,7 @@ export default function ObservationForm() {
       mapsUrl: activeMapsUrl,
       requireLocation: true,
     })
-    if (!photos.length) {
-      nextErrors.photos = 'Ajoutez au moins une photo pour publier votre observation.'
-    }
+    if (!photos.length) nextErrors.photos = 'Ajoutez au moins une photo.'
     if (Object.keys(nextErrors).length) {
       setErrors(nextErrors)
       if (nextErrors.photos) document.getElementById('photo-input')?.focus()
@@ -259,17 +271,12 @@ export default function ObservationForm() {
     form.append('observedAt', observedAt)
     if (title.trim()) form.append('title', title.trim())
     if (description.trim()) form.append('description', description.trim())
-
-    // Send resolved/GPS coordinates when available
     if (latitude.trim() && longitude.trim()) {
       form.append('latitude', latitude.trim())
       form.append('longitude', longitude.trim())
     }
-    // Preserve human location name, or fallback to the provided Maps URL when coordinates weren't embedded
     const effectiveLocation = locationName.trim() || (!hasValidGps && activeMapsUrl ? activeMapsUrl.slice(0, 200) : '')
-    if (effectiveLocation) {
-      form.append('locationName', effectiveLocation)
-    }
+    if (effectiveLocation) form.append('locationName', effectiveLocation)
 
     try {
       const observation = await mutation.mutateAsync(form)
@@ -283,15 +290,16 @@ export default function ObservationForm() {
     }
   }
 
+  const placeDisplay = locationName.trim() || (hasValidGps ? `${Number(latitude).toFixed(4)}, ${Number(longitude).toFixed(4)}` : mapsProvider)
+
   return (
     <div className="social-shell">
       <SocialRail />
 
       <div className="social-main-narrow">
         <header className="page-heading">
-          <Link className="back-link" to="/"><Icon name="back" size={15} />Retour au fil</Link>
-          <h1>Partager une observation</h1>
-          <p>Ajoutez vos photos, votre localisation et quelques détails.</p>
+          <Link className="back-link" to="/"><Icon name="back" size={15} />Fil</Link>
+          <h1>Nouvelle observation</h1>
         </header>
 
         <form id="observation-create" className="form-stack" onSubmit={submit} noValidate>
@@ -302,10 +310,9 @@ export default function ObservationForm() {
             </div>
           )}
 
-          {/* Step 1: Photos */}
+          {/* Photos */}
           <section className={`panel ${errors.photos ? 'panel-invalid' : ''}`}>
             <div className="panel-heading">
-              <span className="step-number">1</span>
               <h2>Photos *</h2>
               <span className="pill" style={{ marginLeft: 'auto' }}>{photos.length} / 5</span>
             </div>
@@ -316,11 +323,9 @@ export default function ObservationForm() {
               onDragLeave={() => setDragging(false)}
               onDrop={e => { e.preventDefault(); setDragging(false); selectFiles(Array.from(e.dataTransfer.files)) }}
             >
-              <Icon name="upload" size={28} />
-              <strong>Glissez vos photos ici</strong>
-              <p>JPEG, PNG ou WEBP · 5 Mo max par photo</p>
+              <Icon name="upload" size={24} />
               <label className="button button-secondary button-small" htmlFor="photo-input">
-                Choisir depuis l’appareil
+                Choisir des photos
               </label>
               <input
                 id="photo-input"
@@ -332,20 +337,21 @@ export default function ObservationForm() {
                 disabled={mutation.isPending}
                 onChange={e => { selectFiles(Array.from(e.target.files || [])); e.target.value = '' }}
               />
+              <span className="field-help">JPEG, PNG, WEBP · 5 Mo max</span>
             </div>
 
             {errors.photos && <p className="field-error" role="alert" style={{ marginTop: 10 }}>{errors.photos}</p>}
 
             {photos.length > 0 && (
-              <div className="upload-previews" style={{ marginTop: 16 }}>
+              <div className="upload-previews" style={{ marginTop: 14 }}>
                 {photos.map((photo, i) => (
                   <div className="upload-preview" key={photo.url}>
-                    <img src={photo.url} alt={`Aperçu de ${photo.file.name}`} />
+                    <img src={photo.url} alt={`Aperçu ${i + 1}`} />
                     <button
                       type="button"
                       className="upload-remove"
                       disabled={mutation.isPending}
-                      aria-label={`Retirer ${photo.file.name}`}
+                      aria-label="Retirer"
                       onClick={() => removePhoto(i)}
                     >
                       <Icon name="close" size={13} />
@@ -353,12 +359,7 @@ export default function ObservationForm() {
                     {i === 0 ? (
                       <span className="upload-caption">Couverture</span>
                     ) : (
-                      <button
-                        type="button"
-                        className="upload-cover-btn"
-                        disabled={mutation.isPending}
-                        onClick={() => makeCover(i)}
-                      >
+                      <button type="button" className="upload-cover-btn" disabled={mutation.isPending} onClick={() => makeCover(i)}>
                         Couverture
                       </button>
                     )}
@@ -368,20 +369,11 @@ export default function ObservationForm() {
             )}
           </section>
 
-          {/* Step 2: Required Location (GPS permission OR Maps URL) */}
+          {/* Localisation (GPS auto + reverse geocoding OR Maps URL) */}
           <section id="location-panel" className={`panel ${errors.location || errors.mapsUrl ? 'panel-invalid' : ''}`}>
             <div className="panel-heading">
-              <span className="step-number">2</span>
               <h2>Localisation *</h2>
-              {locationReady && (
-                <span className="status-badge identified" style={{ marginLeft: 'auto' }}>
-                  <Icon name="check" size={13} />Localisée
-                </span>
-              )}
-            </div>
-
-            <div className="form-stack">
-              <div className="segmented-control" role="tablist" aria-label="Méthode de localisation">
+              <div className="segmented-control" role="tablist" style={{ marginLeft: 'auto' }}>
                 <button
                   type="button"
                   role="tab"
@@ -392,7 +384,7 @@ export default function ObservationForm() {
                     if (gpsState !== 'granted') requestGps(false)
                   }}
                 >
-                  <Icon name="locate" size={14} /> Position GPS
+                  <Icon name="locate" size={14} /> GPS
                 </button>
                 <button
                   type="button"
@@ -401,166 +393,118 @@ export default function ObservationForm() {
                   className={locationMode === 'url' ? 'active' : ''}
                   onClick={() => setLocationMode('url')}
                 >
-                  <Icon name="pin" size={14} /> Lien de carte
+                  <Icon name="pin" size={14} /> Lien carte
                 </button>
               </div>
+            </div>
 
+            <div className="form-stack">
               {locationMode === 'gps' ? (
                 <div className={`location-status-box ${gpsState === 'granted' ? 'is-ok' : ''}`}>
-                  {gpsState === 'requesting' && (
+                  {gpsState === 'requesting' ? (
                     <div className="location-status-row">
-                      <Icon name="locate" size={20} />
-                      <div>
-                        <strong>Demande d’autorisation GPS en cours…</strong>
-                        <p className="field-help">Acceptez l’accès à votre position dans la fenêtre du navigateur.</p>
-                      </div>
+                      <Icon name="locate" size={18} />
+                      <span>Autorisation GPS…</span>
                     </div>
-                  )}
-
-                  {gpsState === 'granted' && hasValidGps && (
+                  ) : gpsState === 'granted' && hasValidGps ? (
                     <div className="location-status-row">
-                      <Icon name="checkCircle" size={20} />
-                      <div style={{ flex: 1 }}>
-                        <strong>Position GPS autorisée</strong>
+                      <Icon name="checkCircle" size={18} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <strong>{geocoding ? 'Détection du lieu…' : placeDisplay}</strong>
                         <p className="field-help">
-                          Coordonnées : {Number(latitude).toFixed(5)}, {Number(longitude).toFixed(5)} ·{' '}
                           <a className="inline-user-link" href={mapLinkForCoords(Number(latitude), Number(longitude))} target="_blank" rel="noreferrer">
-                            Voir sur la carte ↗
+                            {Number(latitude).toFixed(4)}, {Number(longitude).toFixed(4)} ↗
                           </a>
                         </p>
                       </div>
-                      <button type="button" className="button button-secondary button-small" onClick={() => requestGps(false)}>
-                        Actualiser
+                      <button type="button" className="icon-button" title="Modifier le nom du lieu" aria-label="Modifier le nom du lieu" onClick={() => setEditingLocationName(v => !v)}>
+                        <Icon name="edit" size={16} />
                       </button>
                     </div>
-                  )}
-
-                  {(gpsState === 'idle' || gpsState === 'denied' || gpsState === 'unavailable') && (
+                  ) : (
                     <div className="location-status-row">
-                      <Icon name="locate" size={20} />
-                      <div style={{ flex: 1 }}>
-                        <strong>Autorisation GPS requise</strong>
-                        <p className="field-help">
-                          {gpsReason || 'Autorisez le GPS pour localiser automatiquement votre observation, ou utilisez un lien de carte.'}
-                        </p>
-                      </div>
+                      <Icon name="locate" size={18} />
+                      <span style={{ flex: 1 }}>GPS non autorisé</span>
                       <button type="button" className="button button-small" onClick={() => requestGps(false)}>
-                        Autoriser le GPS
+                        Autoriser
                       </button>
                     </div>
                   )}
                 </div>
               ) : (
                 <div className="form-stack">
-                  {gpsReason && (
-                    <div className="soft-note location-fallback-note">
-                      <Icon name="info" size={16} />
-                      <span>{gpsReason}</span>
-                      <button type="button" className="text-link" onClick={() => requestGps(false)}>
-                        Réessayer le GPS
-                      </button>
-                    </div>
-                  )}
-
                   <label className={`field ${errors.mapsUrl ? 'field-invalid' : ''}`}>
-                    <span>Lien de carte (Google Maps, Apple Plans, OpenStreetMap, Waze, Bing…) *</span>
+                    <span className="sr-only">Lien de carte</span>
                     <input
                       type="url"
                       name="mapsUrl"
                       value={mapsUrl}
                       onChange={e => handleMapsUrlChange(e.target.value)}
-                      placeholder="https://maps.app.goo.gl/… ou https://www.google.com/maps/@45.77,4.85,15z"
+                      placeholder="Coller un lien Google Maps, Apple Plans, OSM, Waze…"
                       maxLength={1000}
                       aria-invalid={Boolean(errors.mapsUrl)}
                     />
-                    {errors.mapsUrl ? (
-                      <span className="field-error" role="alert">{errors.mapsUrl}</span>
-                    ) : (
-                      <small>Accepte les liens de partage de n’importe quel service de cartographie.</small>
-                    )}
+                    {errors.mapsUrl && <span className="field-error" role="alert">{errors.mapsUrl}</span>}
                   </label>
 
-                  {resolvingMap && (
-                    <p className="field-help" role="status">Extraction des coordonnées depuis le lien…</p>
-                  )}
+                  {(resolvingMap || geocoding) && <span className="field-help" role="status">Détection du lieu…</span>}
 
                   {!resolvingMap && parsedMapLink?.validUrl && (
                     <div className="location-status-box is-ok">
                       <div className="location-status-row">
                         <Icon name="checkCircle" size={18} />
-                        <div>
-                          <strong>
-                            {hasValidGps
-                              ? `Coordonnées extraites (${mapsProvider})`
-                              : `Lien de carte reconnu (${mapsProvider})`}
-                          </strong>
-                          <p className="field-help">
-                            {hasValidGps ? (
-                              <>
-                                {Number(latitude).toFixed(5)}, {Number(longitude).toFixed(5)} ·{' '}
-                                <a className="inline-user-link" href={mapLinkForCoords(Number(latitude), Number(longitude))} target="_blank" rel="noreferrer">
-                                  Vérifier sur la carte ↗
-                                </a>
-                              </>
-                            ) : (
-                              'Le lien sera associé directement à votre observation.'
-                            )}
-                          </p>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <strong>{placeDisplay}</strong>
+                          {hasValidGps && (
+                            <p className="field-help">
+                              {mapsProvider} ·{' '}
+                              <a className="inline-user-link" href={mapLinkForCoords(Number(latitude), Number(longitude))} target="_blank" rel="noreferrer">
+                                {Number(latitude).toFixed(4)}, {Number(longitude).toFixed(4)} ↗
+                              </a>
+                            </p>
+                          )}
                         </div>
+                        <button type="button" className="icon-button" title="Modifier le nom du lieu" aria-label="Modifier le nom du lieu" onClick={() => setEditingLocationName(v => !v)}>
+                          <Icon name="edit" size={16} />
+                        </button>
                       </div>
                     </div>
                   )}
                 </div>
               )}
 
-              {errors.location && <p className="field-error" role="alert">{errors.location}</p>}
+              {(editingLocationName || (locationReady && !geocoding && !resolvingMap && !locationName.trim())) && (
+                <label className={`field ${errors.locationName ? 'field-invalid' : ''}`}>
+                  <span className="field-label-row">
+                    <span>Nom du lieu <span className="optional">Optionnel</span></span>
+                    <span className="char-counter">{locationName.length} / 200</span>
+                  </span>
+                  <input
+                    name="locationName"
+                    value={locationName}
+                    onChange={e => {
+                      locationEditedByUser.current = true
+                      setLocationName(e.target.value)
+                      clearField('locationName')
+                    }}
+                    placeholder="Ex. Parc de la Tête d’Or, Lyon"
+                    maxLength={210}
+                  />
+                  {errors.locationName && <span className="field-error" role="alert">{errors.locationName}</span>}
+                </label>
+              )}
 
-              <label className={`field ${errors.locationName ? 'field-invalid' : ''}`}>
-                <span className="field-label-row">
-                  <span>Nom du lieu <span className="optional">Facultatif</span></span>
-                  <span className={`char-counter ${locationName.length > 180 ? 'near-limit' : ''}`}>{locationName.length} / 200</span>
-                </span>
-                <input
-                  name="locationName"
-                  value={locationName}
-                  onChange={e => { setLocationName(e.target.value); clearField('locationName') }}
-                  placeholder="Ex. Parc de la Tête d’Or, Lyon…"
-                  maxLength={210}
-                  aria-invalid={Boolean(errors.locationName)}
-                />
-                {errors.locationName ? (
-                  <span className="field-error" role="alert">{errors.locationName}</span>
-                ) : (
-                  <small>Nom affiché sur votre publication (un lieu approximatif suffit).</small>
-                )}
-              </label>
+              {errors.location && <p className="field-error" role="alert">{errors.location}</p>}
             </div>
           </section>
 
-          {/* Step 3: Details */}
+          {/* Détails */}
           <section className="panel">
             <div className="panel-heading">
-              <span className="step-number">3</span>
-              <h2>Détails de la rencontre</h2>
+              <h2>Détails</h2>
             </div>
 
             <div className="form-stack">
-              <label className={`field ${errors.title ? 'field-invalid' : ''}`}>
-                <span className="field-label-row">
-                  <span>Titre <span className="optional">Facultatif</span></span>
-                  <span className={`char-counter ${title.length > 105 ? 'near-limit' : ''}`}>{title.length} / 120</span>
-                </span>
-                <input
-                  name="title"
-                  value={title}
-                  onChange={e => { setTitle(e.target.value); clearField('title') }}
-                  placeholder="Ex. Petit passereau bleu sur la branche"
-                  maxLength={130}
-                  aria-invalid={Boolean(errors.title)}
-                />
-                {errors.title && <span className="field-error" role="alert">{errors.title}</span>}
-              </label>
-
               {categories.isError && <ErrorState error={categories.error} retry={() => categories.refetch()} />}
 
               <div className="field-grid">
@@ -573,14 +517,14 @@ export default function ObservationForm() {
                     disabled={categories.isPending}
                     aria-invalid={Boolean(errors.categoryId)}
                   >
-                    <option value="" disabled>{categories.isPending ? 'Chargement…' : 'Choisir une catégorie'}</option>
+                    <option value="" disabled>{categories.isPending ? 'Chargement…' : 'Choisir…'}</option>
                     {categories.data?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                   {errors.categoryId && <span className="field-error" role="alert">{errors.categoryId}</span>}
                 </label>
 
                 <label className={`field ${errors.observedAt ? 'field-invalid' : ''}`}>
-                  <span>Date d’observation *</span>
+                  <span>Date *</span>
                   <input
                     name="observedAt"
                     type="date"
@@ -593,18 +537,32 @@ export default function ObservationForm() {
                 </label>
               </div>
 
+              <label className={`field ${errors.title ? 'field-invalid' : ''}`}>
+                <span className="field-label-row">
+                  <span>Titre</span>
+                  <span className="char-counter">{title.length} / 120</span>
+                </span>
+                <input
+                  name="title"
+                  value={title}
+                  onChange={e => { setTitle(e.target.value); clearField('title') }}
+                  placeholder="Ex. Passereau bleu dans le jardin"
+                  maxLength={130}
+                />
+                {errors.title && <span className="field-error" role="alert">{errors.title}</span>}
+              </label>
+
               <label className={`field ${errors.description ? 'field-invalid' : ''}`}>
                 <span className="field-label-row">
-                  <span>Description & indices <span className="optional">Facultatif</span></span>
-                  <span className={`char-counter ${description.length > 9000 ? 'near-limit' : ''}`}>{description.length} / 10 000</span>
+                  <span>Description</span>
+                  <span className="char-counter">{description.length} / 10 000</span>
                 </span>
                 <textarea
                   name="description"
                   value={description}
                   onChange={e => { setDescription(e.target.value); clearField('description') }}
-                  placeholder="Couleur, taille, comportement, habitat…"
-                  rows={4}
-                  aria-invalid={Boolean(errors.description)}
+                  placeholder="Couleur, taille, comportement…"
+                  rows={3}
                 />
                 {errors.description && <span className="field-error" role="alert">{errors.description}</span>}
               </label>
@@ -612,13 +570,12 @@ export default function ObservationForm() {
           </section>
 
           <div className="composer-submit-bar">
-            <span className="field-help">* Champs obligatoires</span>
             <button
               type="submit"
-              className="button"
+              className="button button-full"
               disabled={mutation.isPending || resolvingMap || !categories.data?.length}
             >
-              {mutation.isPending ? 'Publication…' : resolvingMap ? 'Lecture du lien…' : 'Publier l’observation'}
+              {mutation.isPending ? 'Publication…' : resolvingMap ? 'Lecture du lien…' : 'Publier'}
               <Icon name="arrow" size={16} />
             </button>
           </div>

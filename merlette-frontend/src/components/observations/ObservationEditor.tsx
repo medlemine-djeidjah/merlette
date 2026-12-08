@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getCategories } from '../../api/categories'
-import { addPhotos, deletePhoto, resolveMapsUrl, updateObservation } from '../../api/observations'
+import { addPhotos, deletePhoto, resolveMapsUrl, reverseGeocode, updateObservation } from '../../api/observations'
 import { errorMessage, extractFieldErrors } from '../../api/client'
 import { useToast } from '../../context/toast'
 import type { Observation } from '../../types'
 import { localToday } from '../../utils/format'
-import { isHttpUrl, mapLinkForCoords, parseMapsUrl } from '../../utils/maps'
+import { extractPlaceFromMapsUrl, isHttpUrl, mapLinkForCoords, parseMapsUrl } from '../../utils/maps'
 import { validateImageFile, validateObservationFields } from '../../utils/validation'
 import type { FieldErrors } from '../../utils/validation'
 import { ErrorState } from '../common/Feedback'
@@ -25,6 +25,7 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
   const [categoryId, setCategoryId] = useState(String(o.category.id))
   const [observedAt, setObservedAt] = useState(o.observedAt)
   const [locationName, setLocationName] = useState(isHttpUrl(o.locationName) ? '' : o.locationName || '')
+  const [editingLocationName, setEditingLocationName] = useState(false)
   const [mapsUrl, setMapsUrl] = useState(isHttpUrl(o.locationName) ? o.locationName || '' : '')
   const [description, setDescription] = useState(o.description || '')
   const [latitude, setLatitude] = useState(o.latitude != null ? String(o.latitude) : '')
@@ -46,7 +47,7 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
     mutationFn: (input: Record<string, string | number | null>) => updateObservation(o.id, input),
     onSuccess: async () => {
       await refresh()
-      toast.show('Observation mise à jour !', 'success')
+      toast.show('Observation mise à jour', 'success')
       onClose()
     },
     onError: err => {
@@ -64,9 +65,7 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
       }
       const files = Array.from(input.files || [])
       if (!files.length) return 'noop'
-      if (files.length + (o.photos?.length || 0) > 5) {
-        throw new Error('Maximum 5 photos au total par observation.')
-      }
+      if (files.length + (o.photos?.length || 0) > 5) throw new Error('5 photos maximum.')
       for (const file of files) {
         const err = validateImageFile(file)
         if (err) throw new Error(err)
@@ -78,8 +77,8 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
     },
     onSuccess: async res => {
       await refresh()
-      if (res === 'added') toast.show('Photo(s) ajoutée(s) !', 'success')
-      if (res === 'deleted') toast.show('Photo supprimée.', 'info')
+      if (res === 'added') toast.show('Photo ajoutée', 'success')
+      if (res === 'deleted') toast.show('Photo supprimée', 'info')
     },
   })
 
@@ -95,27 +94,42 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
     })
   }
 
+  async function autoFillPlace(lat: number, lng: number, urlHint?: string) {
+    const fromUrl = urlHint ? extractPlaceFromMapsUrl(urlHint) : null
+    if (fromUrl) {
+      setLocationName(fromUrl)
+      return
+    }
+    try {
+      const res = await reverseGeocode(lat, lng)
+      if (res.placeName) setLocationName(res.placeName)
+    } catch {
+      // Best-effort
+    }
+  }
+
   function detectGps() {
     if (!navigator.geolocation) {
-      toast.show('GPS indisponible — collez un lien de carte.', 'info')
+      toast.show('GPS indisponible — collez un lien de carte', 'info')
       return
     }
     setLocating(true)
     navigator.geolocation.getCurrentPosition(
       pos => {
-        setLatitude(pos.coords.latitude.toFixed(6))
-        setLongitude(pos.coords.longitude.toFixed(6))
+        const lat = pos.coords.latitude
+        const lng = pos.coords.longitude
+        setLatitude(lat.toFixed(6))
+        setLongitude(lng.toFixed(6))
         setMapsUrl('')
         clearField('location')
-        clearField('latitude')
-        clearField('longitude')
         clearField('mapsUrl')
         setLocating(false)
-        toast.show('Position GPS mise à jour !', 'success')
+        void autoFillPlace(lat, lng)
+        toast.show('Position GPS mise à jour', 'success')
       },
       () => {
         setLocating(false)
-        toast.show('GPS non autorisé — utilisez un lien de carte.', 'info')
+        toast.show('GPS non autorisé', 'info')
       },
       { enableHighAccuracy: true, timeout: 10000 },
     )
@@ -130,6 +144,7 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
     if (parsed.latitude != null && parsed.longitude != null) {
       setLatitude(parsed.latitude.toFixed(6))
       setLongitude(parsed.longitude.toFixed(6))
+      void autoFillPlace(parsed.latitude, parsed.longitude, value)
       return
     }
     if (parsed.needsResolve) {
@@ -140,8 +155,9 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
           setLatitude(resolved.latitude.toFixed(6))
           setLongitude(resolved.longitude.toFixed(6))
         }
+        if (resolved.placeName) setLocationName(resolved.placeName)
       } catch {
-        // Fallback: valid maps URL still accepted
+        // Fallback: valid URL still accepted
       } finally {
         setResolvingMap(false)
       }
@@ -194,10 +210,7 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
       aria-labelledby="edit-title"
     >
       <div className="modal-header">
-        <div>
-          <span className="eyebrow">Observation</span>
-          <h2 id="edit-title">Modifier l’observation</h2>
-        </div>
+        <h2 id="edit-title">Modifier l’observation</h2>
         <button type="button" className="icon-button" disabled={busy} onClick={onClose} aria-label="Fermer">
           <Icon name="close" />
         </button>
@@ -214,14 +227,12 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
           {photoAction.isError && <ErrorState error={photoAction.error} />}
 
           <div className="modal-section">
-            <span className="modal-section-label">Informations</span>
-
             <label className={`field ${errors.title ? 'field-invalid' : ''}`}>
               <span className="field-label-row">
                 <span>Titre</span>
                 <span className="char-counter">{title.length} / 120</span>
               </span>
-              <input value={title} onChange={e => { setTitle(e.target.value); clearField('title') }} maxLength={130} placeholder="Donnez un titre court…" />
+              <input value={title} onChange={e => { setTitle(e.target.value); clearField('title') }} maxLength={130} placeholder="Titre…" />
               {errors.title && <span className="field-error" role="alert">{errors.title}</span>}
             </label>
 
@@ -246,7 +257,7 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
                 <span>Description</span>
                 <span className="char-counter">{description.length} / 10 000</span>
               </span>
-              <textarea value={description} onChange={e => { setDescription(e.target.value); clearField('description') }} rows={3} placeholder="Couleur, taille, comportement…" />
+              <textarea value={description} onChange={e => { setDescription(e.target.value); clearField('description') }} rows={3} placeholder="Détails…" />
               {errors.description && <span className="field-error" role="alert">{errors.description}</span>}
             </label>
           </div>
@@ -256,40 +267,51 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
               <span className="modal-section-label">Localisation *</span>
               <button type="button" className="button button-secondary button-small" disabled={busy || locating} onClick={detectGps}>
                 <Icon name="locate" size={14} />
-                {locating ? 'GPS…' : 'Position GPS'}
+                {locating ? 'GPS…' : 'GPS'}
               </button>
             </div>
 
-            {latitude && longitude && (
-              <p className="field-help">
-                Coordonnées : {Number(latitude).toFixed(5)}, {Number(longitude).toFixed(5)} ·{' '}
-                <a className="inline-user-link" href={mapLinkForCoords(Number(latitude), Number(longitude))} target="_blank" rel="noreferrer">
-                  Voir ↗
-                </a>
-              </p>
+            {(locationName || (latitude && longitude)) && (
+              <div className="location-status-box is-ok">
+                <div className="location-status-row">
+                  <Icon name="pin" size={16} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <strong>{locationName || `${Number(latitude).toFixed(4)}, ${Number(longitude).toFixed(4)}`}</strong>
+                    {latitude && longitude && (
+                      <p className="field-help">
+                        <a className="inline-user-link" href={mapLinkForCoords(Number(latitude), Number(longitude))} target="_blank" rel="noreferrer">
+                          {Number(latitude).toFixed(4)}, {Number(longitude).toFixed(4)} ↗
+                        </a>
+                      </p>
+                    )}
+                  </div>
+                  <button type="button" className="icon-button" aria-label="Modifier le nom du lieu" onClick={() => setEditingLocationName(v => !v)}>
+                    <Icon name="edit" size={15} />
+                  </button>
+                </div>
+              </div>
             )}
 
             <label className={`field ${errors.mapsUrl ? 'field-invalid' : ''}`}>
-              <span>Lien de carte <span className="optional">Tout fournisseur</span></span>
+              <span className="sr-only">Lien de carte</span>
               <input
                 type="url"
                 value={mapsUrl}
                 onChange={e => void handleMapsUrlChange(e.target.value)}
-                placeholder="https://maps.app.goo.gl/… ou lien Apple/OSM/Waze"
+                placeholder="Coller un lien de carte (Google, Apple, OSM, Waze…)"
                 maxLength={1000}
               />
               {errors.mapsUrl && <span className="field-error" role="alert">{errors.mapsUrl}</span>}
             </label>
-            {errors.location && <p className="field-error" role="alert">{errors.location}</p>}
 
-            <label className={`field ${errors.locationName ? 'field-invalid' : ''}`}>
-              <span className="field-label-row">
-                <span>Nom du lieu <span className="optional">Facultatif</span></span>
-                <span className="char-counter">{locationName.length} / 200</span>
-              </span>
-              <input value={locationName} onChange={e => { setLocationName(e.target.value); clearField('locationName') }} maxLength={210} placeholder="Parc, forêt, jardin…" />
-              {errors.locationName && <span className="field-error" role="alert">{errors.locationName}</span>}
-            </label>
+            {editingLocationName && (
+              <label className={`field ${errors.locationName ? 'field-invalid' : ''}`}>
+                <span>Nom du lieu</span>
+                <input value={locationName} onChange={e => { setLocationName(e.target.value); clearField('locationName') }} maxLength={210} placeholder="Ville, parc…" />
+                {errors.locationName && <span className="field-error" role="alert">{errors.locationName}</span>}
+              </label>
+            )}
+            {errors.location && <p className="field-error" role="alert">{errors.location}</p>}
           </div>
 
           <div className="modal-section">
@@ -318,7 +340,7 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
             <div className="upload-previews">
               {o.photos?.map(photo => (
                 <div className="upload-preview" key={photo.id}>
-                  <Photo path={photo.url} alt="Photo de l’observation" />
+                  <Photo path={photo.url} alt="Photo" />
                   <button
                     type="button"
                     className="upload-remove"
@@ -331,14 +353,13 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
                 </div>
               ))}
             </div>
-            <small className="field-help">De 1 à 5 photos (JPEG, PNG ou WEBP · 5 Mo max).</small>
           </div>
         </div>
 
         <div className="modal-footer">
           <button type="button" className="button button-secondary" disabled={busy} onClick={onClose}>Annuler</button>
           <button type="submit" className="button" disabled={busy || !categories.data}>
-            {save.isPending ? 'Enregistrement…' : resolvingMap ? 'Lecture du lien…' : 'Enregistrer'}
+            {save.isPending ? 'Enregistrement…' : resolvingMap ? 'Lecture…' : 'Enregistrer'}
           </button>
         </div>
       </form>

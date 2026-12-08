@@ -37,18 +37,15 @@ export default function HomePage() {
           </div>
           <p className="aside-text">
             {needsId.data
-              ? `${needsId.data.pagination.total} observation${needsId.data.pagination.total > 1 ? 's attendent' : ' attend'} l’avis de la communauté.`
-              : 'Aidez la communauté à nommer les dernières observations.'}
-          </p>
-          <p className="aside-rule">
-            Consensus validé dès <strong>3 votes concordants</strong> (≥ 2/3 des voix).
+              ? `${needsId.data.pagination.total} observation${needsId.data.pagination.total > 1 ? 's' : ''} en attente.`
+              : 'Observations en attente d’identification.'}
           </p>
           <button
             type="button"
             className="button button-secondary button-small button-full"
             onClick={() => navigate('/?status=NEEDS_ID')}
           >
-            Filtrer « À identifier »
+            Voir
             <Icon name="arrow" size={15} />
           </button>
         </section>

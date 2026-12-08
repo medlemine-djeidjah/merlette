@@ -23,7 +23,7 @@ export default function CommentForm({
     <form className="comment-form" onSubmit={onSubmit} noValidate>
       <label className={`field ${error ? 'field-invalid' : ''}`}>
         <span className="field-label-row">
-          <span>Ajouter un commentaire</span>
+          <span className="sr-only">Commentaire</span>
           <span className={`char-counter ${content.length > 900 ? 'near-limit' : ''}`}>{content.length} / 1 000</span>
         </span>
         <textarea
@@ -31,14 +31,14 @@ export default function CommentForm({
           onChange={e => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
           maxLength={1050}
-          placeholder="Partagez un indice, une question ou un détail observé… (Ctrl+Entrée pour envoyer)"
-          rows={3}
+          placeholder="Écrire un commentaire…"
+          rows={2}
           aria-invalid={Boolean(error)}
         />
         {error && <span className="field-error" role="alert">{error}</span>}
       </label>
       <div className="comment-form-footer">
-        <span className="field-help">Soyez bienveillant et constructif.</span>
+        <span />
         <button type="submit" className="button button-small" disabled={pending || !content.trim()}>
           {pending ? 'Envoi…' : 'Publier'}
         </button>

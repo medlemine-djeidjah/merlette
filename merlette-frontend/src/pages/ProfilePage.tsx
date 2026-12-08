@@ -148,9 +148,7 @@ export default function ProfilePage() {
                 @{username}
                 {joined && ` · Membre depuis ${formatDate(joined, { month: 'long', year: 'numeric' })}`}
               </p>
-              <p className="profile-bio">
-                {bio || (own ? 'Ajoutez quelques mots sur vous pour vous présenter à la communauté.' : 'Naturaliste sur Merlette.')}
-              </p>
+              {bio && <p className="profile-bio">{bio}</p>}
             </div>
 
             <div className="profile-stats">

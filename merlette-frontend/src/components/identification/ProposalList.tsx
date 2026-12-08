@@ -68,17 +68,17 @@ export default function ProposalList({ observation }: { observation: Observation
     <section className="panel detail-section">
       <div className="section-heading">
         <div>
-          <h2>Propositions d’identification</h2>
+          <h2>Identifications</h2>
           {query.data && (
             <p className="section-subtitle">
-              {query.data.totalVotes} vote{query.data.totalVotes > 1 ? 's' : ''} · {query.data.proposals.length} proposition{query.data.proposals.length > 1 ? 's' : ''}
-              {!query.data.consensus.reached && remaining > 0 && ` · Encore ${remaining} vote${remaining > 1 ? 's' : ''} requis pour un consensus`}
+              {query.data.totalVotes} vote{query.data.totalVotes > 1 ? 's' : ''}
+              {!query.data.consensus.reached && remaining > 0 && ` · ${remaining} vote${remaining > 1 ? 's' : ''} pour consensus`}
             </p>
           )}
         </div>
         {query.data?.consensus.reached && (
           <span className="status-badge identified">
-            <Icon name="check" size={13} />Consensus atteint
+            <Icon name="check" size={13} />Validée
           </span>
         )}
       </div>

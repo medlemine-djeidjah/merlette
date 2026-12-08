@@ -175,10 +175,7 @@ export default function ProfileEditModal({ profileId, initialBio, initialAvatarU
       aria-labelledby="profile-edit-title"
     >
       <div className="modal-header">
-        <div>
-          <span className="eyebrow">Profil</span>
-          <h2 id="profile-edit-title">Modifier mon profil</h2>
-        </div>
+        <h2 id="profile-edit-title">Modifier le profil</h2>
         <button type="button" className="icon-button" disabled={busy} onClick={onClose} aria-label="Fermer">
           <Icon name="close" />
         </button>

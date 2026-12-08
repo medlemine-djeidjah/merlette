@@ -15,9 +15,7 @@ export default function SpeciesPage() {
       <SocialRail />
       <div className="social-main-wide">
         <header className="page-heading">
-          <span className="eyebrow">Référentiel du vivant</span>
-          <h1>Explorer les espèces</h1>
-          <p>Oiseaux, plantes, insectes… Recherchez une espèce par son nom commun ou scientifique.</p>
+          <h1>Espèces</h1>
         </header>
 
         <div className="panel form-stack">

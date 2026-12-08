@@ -108,13 +108,8 @@ export default function AuthForm({ registration = false }: { registration?: bool
       </aside>
 
       <div className="auth-form-panel">
-        <span className="eyebrow">{registration ? 'Nouveau membre' : 'Bon retour'}</span>
-        <h1>{registration ? 'Rejoindre Merlette.' : 'Connexion.'}</h1>
-        <p>
-          {registration
-            ? 'Créez votre compte pour publier vos observations et voter sur les identifications.'
-            : 'Retrouvez votre fil, vos discussions et vos notifications.'}
-        </p>
+        <h1>{registration ? 'Créer un compte' : 'Connexion'}</h1>
+        <p>{registration ? 'Rejoignez Merlette.' : 'Content de vous revoir.'}</p>
 
         {(formError || sessionError) && (
           <div id="auth-error" role="alert" className="feedback feedback-error">

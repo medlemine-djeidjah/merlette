@@ -57,14 +57,12 @@ export default function ObservationFeed({ mine = false }: { mine?: boolean }) {
     <section id="observations" className="feed-wrapper">
       {mine ? (
         <header className="page-heading">
-          <span className="eyebrow">Mon carnet</span>
           <h1>Mes observations</h1>
-          <p>Toutes les rencontres que vous avez partagées.</p>
         </header>
       ) : user ? (
-        <Link to="/observations/new" className="composer-card" aria-label="Partager une nouvelle observation">
+        <Link to="/observations/new" className="composer-card" aria-label="Nouvelle observation">
           <Avatar name={user.username} url={user.avatarUrl} size="md" />
-          <span className="composer-prompt">Qu’avez-vous observé aujourd’hui ?</span>
+          <span className="composer-prompt">Partager une observation…</span>
           <span className="composer-icon" aria-hidden="true">
             <Icon name="image" size={18} />
           </span>
@@ -72,10 +70,10 @@ export default function ObservationFeed({ mine = false }: { mine?: boolean }) {
       ) : (
         <div className="welcome-banner">
           <div className="welcome-banner-copy">
-            <BrandLogo size={34} />
+            <BrandLogo size={32} />
             <div>
-              <h1>Le fil du vivant.</h1>
-              <p>Partagez vos observations et identifiez les espèces ensemble.</p>
+              <h1>Merlette</h1>
+              <p>Observez et identifiez le vivant ensemble.</p>
             </div>
           </div>
           <Link to="/register" className="button button-small">Rejoindre</Link>

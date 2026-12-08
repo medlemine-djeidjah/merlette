@@ -135,6 +135,18 @@ export function isHttpUrl(value?: string | null): boolean {
   }
 }
 
+export function extractPlaceFromMapsUrl(raw: string): string | null {
+  const m = raw.match(/\/maps\/place\/([^/@?]+)/)
+  if (!m) return null
+  try {
+    const name = decodeURIComponent(m[1].replace(/\+/g, ' ')).trim()
+    if (!name || /^[-+]?\d+\.\d+/.test(name)) return null
+    return name.slice(0, 180)
+  } catch {
+    return null
+  }
+}
+
 export function mapLinkForCoords(latitude: number, longitude: number): string {
   return `https://www.google.com/maps?q=${latitude},${longitude}`
 }

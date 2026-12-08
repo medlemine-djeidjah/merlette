@@ -9,5 +9,8 @@ export async function deleteObservation(id: number) { await api.delete(`/observa
 export async function addPhotos(id: number, input: FormData) { return (await api.post(`/observations/${id}/photos`, input)).data }
 export async function deletePhoto(id: number, photoId: number) { await api.delete(`/observations/${id}/photos/${photoId}`) }
 export async function resolveMapsUrl(url: string) {
-  return (await api.post<{ resolvedUrl: string; latitude: number | null; longitude: number | null }>('/location/resolve', { url })).data
+  return (await api.post<{ resolvedUrl: string; latitude: number | null; longitude: number | null; placeName: string | null }>('/location/resolve', { url })).data
+}
+export async function reverseGeocode(lat: number, lng: number) {
+  return (await api.get<{ placeName: string | null }>('/location/reverse', { params: { lat, lng } })).data
 }
