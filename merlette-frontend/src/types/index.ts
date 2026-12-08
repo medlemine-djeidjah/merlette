@@ -3,7 +3,7 @@ export interface User {
   bio: string | null; avatarUrl: string | null; createdAt: string
 }
 export interface Session { token: string; user: User }
-export interface Author { id: number; username: string }
+export interface Author { id: number; username: string; avatarUrl?: string | null }
 export interface Category { id: number; name: string; slug: string }
 export interface Species {
   id: number; commonName: string; scientificName: string

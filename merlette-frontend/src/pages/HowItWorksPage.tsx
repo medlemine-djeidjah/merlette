@@ -1,9 +1,51 @@
 import { Link } from 'react-router'
+import SocialRail from '../components/layout/SocialRail'
 import Icon from '../components/common/Icon'
+
 export default function HowItWorksPage() {
-  return <><header className="page-heading"><span className="eyebrow">La curiosité en commun</span><h1>Un regard. Une rencontre.<br />Une découverte partagée.</h1><p>Merlette rassemble les personnes qui aiment observer la nature et celles qui aiment la reconnaître. Aucun diplôme de naturaliste requis.</p></header><div className="how-grid">
-    <article className="how-step"><div className="eyebrow">01 / Observer</div><Icon name="camera" size={30} /><h2>Levez les yeux.</h2><p>Prenez de une à cinq photos nettes. Ajoutez la date, une catégorie et, si vous le souhaitez, le lieu et quelques détails.</p></article>
-    <article className="how-step"><div className="eyebrow">02 / Partager</div><Icon name="chat" size={30} /><h2>Croisez les regards.</h2><p>La communauté pourra proposer une espèce, échanger des indices et voter pour l’identification qui lui semble la plus juste.</p></article>
-    <article className="how-step"><div className="eyebrow">03 / Comprendre</div><Icon name="leaf" size={30} /><h2>Mettez un nom.</h2><p>Chaque observation devient une occasion d’apprendre. Retrouvez vos découvertes et suivez les discussions dans votre espace.</p></article>
-  </div><section className="consensus-note"><h2>Plusieurs avis, une identification commune.</h2><p>Une observation est identifiée lorsqu’une proposition rassemble au moins trois votes et au moins deux tiers des votes exprimés. Ce consensus peut évoluer si de nouveaux avis arrivent. Il s’agit d’une identification communautaire, à considérer avec discernement.</p><Link className="button" style={{ marginTop: 24 }} to="/observations/new">Partager ma première observation <Icon name="arrow" size={16} /></Link></section></>
+  return (
+    <div className="social-shell">
+      <SocialRail />
+      <div className="social-main-wide">
+        <header className="page-heading">
+          <span className="eyebrow">Guide de la communauté</span>
+          <h1>Observer. Partager. Identifier.</h1>
+          <p>Merlette réunit curieux et naturalistes autour d’un fil participatif simple et bienveillant.</p>
+        </header>
+
+        <div className="how-grid">
+          <article className="panel how-step">
+            <div className="eyebrow">01 / Observer</div>
+            <Icon name="camera" size={28} />
+            <h2>Capturez la rencontre</h2>
+            <p>Publiez de 1 à 5 photos nettes avec la catégorie, la date, le lieu et vos indices.</p>
+          </article>
+          <article className="panel how-step">
+            <div className="eyebrow">02 / Identifier</div>
+            <Icon name="leaf" size={28} />
+            <h2>Proposez et votez</h2>
+            <p>Chaque membre peut proposer une espèce du référentiel ou voter sur les propositions existantes.</p>
+          </article>
+          <article className="panel how-step">
+            <div className="eyebrow">03 / Comprendre</div>
+            <Icon name="checkCircle" size={28} />
+            <h2>Validez par consensus</h2>
+            <p>Dès 3 votes concordants atteignant 2/3 des voix, l’observation passe automatiquement en « Identifiée ».</p>
+          </article>
+        </div>
+
+        <section className="panel consensus-note" style={{ marginTop: 20 }}>
+          <h2>Règle du consensus communautaire</h2>
+          <p>
+            Une identification est retenue lorsqu’une proposition rassemble au moins <strong>3 votes</strong> et au moins{' '}
+            <strong>2/3 des votes exprimés</strong> sur l’observation. Si de nouveaux votes modifient cet équilibre, le statut s’actualise automatiquement.
+          </p>
+          <Link className="button" style={{ marginTop: 18 }} to="/observations/new">
+            Partager une observation
+            <Icon name="arrow" size={16} />
+          </Link>
+        </section>
+      </div>
+    </div>
+  )
 }

@@ -217,9 +217,9 @@ public class ObservationService {
         Map<Integer, Long> commentCounts = toMap(commentRepository.countByObservationIds(ids));
 
         return observations.stream().map(o -> new ObservationSummaryDto(
-                o.getId(), o.getTitle(), o.getStatus().name(),
+                o.getId(), o.getTitle(), o.getDescription(), o.getStatus().name(),
                 CategoryDto.from(o.getCategory()), UserSummaryDto.from(o.getAuthor()),
-                covers.get(o.getId()), o.getObservedAt(), o.getCreatedAt(),
+                covers.get(o.getId()), o.getObservedAt(), o.getLocationName(), o.getCreatedAt(),
                 proposalCounts.getOrDefault(o.getId(), 0L), commentCounts.getOrDefault(o.getId(), 0L),
                 SpeciesSummaryDto.from(o.getIdentifiedSpecies()))).toList();
     }

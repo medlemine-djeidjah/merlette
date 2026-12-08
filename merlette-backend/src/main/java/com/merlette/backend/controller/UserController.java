@@ -14,7 +14,9 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @Tag(name = "Utilisateurs", description = "Profils, mes observations, mes discussions")
@@ -34,6 +36,11 @@ public class UserController {
     @PatchMapping("/me")
     public MeDto updateMe(@Valid @RequestBody UpdateProfileRequest request) {
         return userService.updateMe(currentUser.id(), request);
+    }
+
+    @PostMapping(value = "/me/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public MeDto uploadAvatar(@RequestParam("avatar") MultipartFile avatar) {
+        return userService.uploadAvatar(currentUser.id(), avatar);
     }
 
     @GetMapping("/me/observations")

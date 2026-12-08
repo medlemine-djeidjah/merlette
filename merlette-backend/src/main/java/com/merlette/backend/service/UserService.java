@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +25,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final ObservationRepository observationRepository;
     private final ProposalRepository proposalRepository;
+    private final FileStorageService fileStorageService;
     private final JdbcClient jdbcClient;
 
     @Transactional(readOnly = true)
@@ -50,7 +52,27 @@ public class UserService {
             user.setBio(request.bio());
         }
         if (request.avatarUrl() != null) {
-            user.setAvatarUrl(request.avatarUrl());
+            String previous = user.getAvatarUrl();
+            String next = request.avatarUrl().trim();
+            user.setAvatarUrl(next.isEmpty() ? null : next);
+            if (previous != null && !previous.equals(user.getAvatarUrl())) {
+                fileStorageService.delete(previous);
+            }
+        }
+        return MeDto.from(user);
+    }
+
+    @Transactional
+    public MeDto uploadAvatar(Integer userId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw ApiException.badRequest("Veuillez choisir une image de profil.");
+        }
+        User user = findMe(userId);
+        String previous = user.getAvatarUrl();
+        String url = fileStorageService.saveAll(List.of(file)).getFirst();
+        user.setAvatarUrl(url);
+        if (previous != null && !previous.equals(url)) {
+            fileStorageService.delete(previous);
         }
         return MeDto.from(user);
     }
