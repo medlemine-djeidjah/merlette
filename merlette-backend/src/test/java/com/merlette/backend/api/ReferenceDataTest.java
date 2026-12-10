@@ -8,6 +8,7 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,6 +17,53 @@ import org.junit.jupiter.api.Test;
 
 /** #9 Catégories, #16 Rechercher une espèce, #20 Gérer le référentiel. */
 class ReferenceDataTest extends IntegrationTest {
+
+    @Test
+    void speciesLinkOnlyUsesExactIdentificationsAndTracksVotesAndDeletion() throws Exception {
+        TestUser owner = register("catalog");
+        TestUser second = register("catalog");
+        TestUser third = register("catalog");
+        String name = "Catalogus test " + owner.id();
+        String created = mvc.perform(postJson("/api/species", admin().token(),
+                "{\"commonName\":\"Espèce test\",\"scientificName\":\"%s\",\"categoryId\":%d}"
+                        .formatted(name, categoryId("oiseaux"))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int species = com.jayway.jsonpath.JsonPath.read(created, "$.id");
+        int older = createObservation(owner);
+        int proposal = propose(owner, older, species);
+        // A proposal alone is not an identification.
+        mvc.perform(get("/api/species/observations").param("scientificName", name))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.count").value(0))
+                .andExpect(jsonPath("$.latestObservationId").isEmpty());
+        vote(second, older, proposal).andExpect(status().isOk());
+        vote(third, older, proposal).andExpect(status().isOk());
+
+        int newer = createObservation(owner);
+        int newerProposal = propose(owner, newer, species);
+        vote(second, newer, newerProposal).andExpect(status().isOk());
+        vote(third, newer, newerProposal).andExpect(status().isOk());
+        mvc.perform(get("/api/species/observations").param("scientificName", "  " + name.toUpperCase() + "  "))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.count").value(2))
+                .andExpect(jsonPath("$.latestObservationId").value(newer));
+
+        // Same category does not make a different species a match.
+        mvc.perform(get("/api/species/observations").param("scientificName", name + " other"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.count").value(0));
+        mvc.perform(auth(delete("/api/observations/" + newer), owner.token())).andExpect(status().isNoContent());
+        mvc.perform(get("/api/species/observations").param("scientificName", name))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.count").value(1))
+                .andExpect(jsonPath("$.latestObservationId").value(older));
+        mvc.perform(auth(delete("/api/observations/" + older + "/vote"), third.token())).andExpect(status().isOk());
+        mvc.perform(get("/api/species/observations").param("scientificName", name))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.count").value(0))
+                .andExpect(jsonPath("$.latestObservationId").isEmpty());
+    }
+
+    @Test
+    void speciesObservationLookupValidatesScientificName() throws Exception {
+        expectError(mvc.perform(get("/api/species/observations").param("scientificName", " ")), 400, "VALIDATION_ERROR");
+        expectError(mvc.perform(get("/api/species/observations").param("scientificName", "x".repeat(151))), 400, "VALIDATION_ERROR");
+    }
 
     @Test
     void listsSeededCategories() throws Exception {

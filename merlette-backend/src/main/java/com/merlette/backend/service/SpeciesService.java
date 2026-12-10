@@ -2,9 +2,11 @@ package com.merlette.backend.service;
 
 import com.merlette.backend.dto.CreateSpeciesRequest;
 import com.merlette.backend.dto.SpeciesDto;
+import com.merlette.backend.dto.SpeciesObservationsDto;
 import com.merlette.backend.entity.Species;
 import com.merlette.backend.exception.ApiException;
 import com.merlette.backend.repository.SpeciesRepository;
+import com.merlette.backend.repository.ObservationRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,6 +18,21 @@ public class SpeciesService {
 
     private final SpeciesRepository speciesRepository;
     private final CategoryService categoryService;
+    private final ObservationRepository observationRepository;
+
+    /** Read live data: votes and deletions must never leave a cached observation link. */
+    @Transactional(readOnly = true)
+    public SpeciesObservationsDto observations(String scientificName) {
+        String name = scientificName == null ? "" : scientificName.trim();
+        if (name.isBlank() || name.length() > 150) {
+            throw ApiException.badRequest("Un nom scientifique de 1 à 150 caractères est requis.");
+        }
+        long count = observationRepository.countByIdentifiedSpeciesScientificNameIgnoreCase(name);
+        Integer latestId = observationRepository
+                .findFirstByIdentifiedSpeciesScientificNameIgnoreCaseOrderByCreatedAtDescIdDesc(name)
+                .map(o -> o.getId()).orElse(null);
+        return new SpeciesObservationsDto(count, latestId);
+    }
 
     /** Recherche par nom commun ou scientifique (q ≥ 2 caractères si fourni). */
     @Transactional(readOnly = true)

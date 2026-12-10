@@ -21,6 +21,12 @@ export interface SpeciesDetail extends SpeciesCard {
   taxonomy: string[]
 }
 
+export async function getSpeciesObservations(scientificName: string) {
+  return (await api.get<{ count: number; latestObservationId: number | null }>('/species/observations', {
+    params: { scientificName },
+  })).data
+}
+
 export async function searchSpecies(q: string, category?: string) {
   return (await api.get<Species[]>('/species', { params: { q, category, limit: 10 } })).data
 }

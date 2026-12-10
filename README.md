@@ -29,9 +29,37 @@ L'application est déployée en continu sur un VPS OVH via Docker Compose et Git
 
 | Service | URL |
 |---|---|
-| **Application Web** | http://vps-60d895f0.vps.ovh.net |
-| **Documentation API (Swagger UI)** | http://vps-60d895f0.vps.ovh.net/docs |
-| **Santé de l'API** | http://vps-60d895f0.vps.ovh.net/api/health |
+| **Application Web** | https://vps-60d895f0.vps.ovh.net |
+| **Documentation API (Swagger UI)** | https://vps-60d895f0.vps.ovh.net/docs |
+| **Santé de l'API** | https://vps-60d895f0.vps.ovh.net/api/health |
+
+La pipeline exécute `bash scripts/deploy.sh` après les tests backend, frontend et seed.
+Le script applique `docker-compose.yml` et `docker-compose.https.yml` : Caddy expose les ports
+TCP 80/443, redirige HTTP vers HTTPS et renouvelle les certificats. Nginx et le backend restent
+sur le réseau Docker. Le nom public est configurable avec `SITE_ADDRESS` dans `.env` ; par
+défaut il s’agit du nom OVH ci-dessus. Il doit pointer vers le VPS et les ports 80/443 doivent
+être accessibles. Python 3 et Docker Compose récent sont nécessaires sur le VPS.
+
+Après vérification HTTPS, le déploiement ajoute une seule fois **10 observations de démo** :
+8 identifiées (une par catégorie) et 2 à identifier. Les photos et métadonnées proviennent
+d’observations iNaturalist de l’espèce exacte, sous licence CC0, CC BY ou CC BY-SA. Chaque fiche
+porte le préfixe `[Démo]`, la source et les crédits. Trois comptes de démo sans connexion
+possible fournissent les votes nécessaires au consensus. Aucun compte existant n’est modifié.
+
+Le script `scripts/seed_demo.py` prépare les images, sauvegarde la base dans `backups/` puis
+insère les données dans une transaction. Une relance ne crée pas de doublons et ne recrée pas
+les démos supprimées. Si les sources ne sont pas disponibles, aucune observation n’est insérée
+et la pipeline signale l’échec ; elle peut être relancée une fois les sources accessibles.
+
+La fiche encyclopédique pointe vers la dernière observation Merlette identifiée comme cette
+espèce exacte. Sans observation correspondante, elle l’indique. Les compteurs iNaturalist
+restent explicitement séparés. Le PRD FR-08 impose la recherche du référentiel sans définir
+ce raccourci ; la règle de consensus du §6.1 reste inchangée.
+
+Les boutons de partage copient les liens publics `/users/:id` et `/observations/:id`.
+La localisation est demandée après un clic sur « Utiliser ma position », sur HTTPS.
+Si Brave a déjà bloqué la localisation, l’utilisateur doit l’autoriser dans les paramètres du
+site ; un lien de carte reste utilisable lorsque le navigateur ou l’appareil ne fournit pas de position.
 
 ---
 

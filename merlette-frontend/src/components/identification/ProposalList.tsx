@@ -37,6 +37,7 @@ export default function ProposalList({ observation }: { observation: Observation
         cache.invalidateQueries({ queryKey: ['observation', String(observation.id)] }),
         cache.invalidateQueries({ queryKey: ['observations'] }),
         cache.invalidateQueries({ queryKey: ['notification-count'] }),
+        cache.invalidateQueries({ queryKey: ['species-observations'] }),
       ])
       const messages = {
         propose: 'Proposition ajoutée et votée !',

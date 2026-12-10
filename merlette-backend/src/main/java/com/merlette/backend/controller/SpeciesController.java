@@ -2,6 +2,7 @@ package com.merlette.backend.controller;
 
 import com.merlette.backend.dto.CreateSpeciesRequest;
 import com.merlette.backend.dto.SpeciesDto;
+import com.merlette.backend.dto.SpeciesObservationsDto;
 import com.merlette.backend.service.SpeciesCatalogService;
 import com.merlette.backend.service.SpeciesService;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -46,6 +47,11 @@ public class SpeciesController {
     @PostMapping("/ensure")
     public SpeciesDto ensure(@RequestBody SpeciesCatalogService.EnsureSpeciesRequest request) {
         return catalogService.ensureLocal(request);
+    }
+
+    @GetMapping("/observations")
+    public SpeciesObservationsDto observations(@RequestParam String scientificName) {
+        return speciesService.observations(scientificName);
     }
 
     @GetMapping("/{id}")

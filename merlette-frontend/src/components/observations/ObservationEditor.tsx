@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { getCurrentLocation } from '../../utils/geolocation'
 import type { FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { getCategories } from '../../api/categories'
@@ -31,6 +32,8 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
   const [latitude, setLatitude] = useState(o.latitude != null ? String(o.latitude) : '')
   const [longitude, setLongitude] = useState(o.longitude != null ? String(o.longitude) : '')
   const [locating, setLocating] = useState(false)
+  const [gpsError, setGpsError] = useState('')
+  const gpsRequest = useRef(0)
   const [resolvingMap, setResolvingMap] = useState(false)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState('')
@@ -83,7 +86,11 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
   })
 
   const busy = save.isPending || photoAction.isPending || resolvingMap
-  useEffect(() => { dialog.current?.showModal() }, [])
+  useEffect(() => {
+    dialog.current?.showModal()
+    const requestTracker = gpsRequest
+    return () => { requestTracker.current++ }
+  }, [])
 
   function clearField(name: string) {
     setErrors(prev => {
@@ -108,34 +115,34 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
     }
   }
 
-  function detectGps() {
-    if (!navigator.geolocation) {
-      toast.show('GPS indisponible — collez un lien de carte', 'info')
-      return
-    }
+  async function detectGps() {
+    if (locating) return
+    const request = ++gpsRequest.current
     setLocating(true)
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        const lat = pos.coords.latitude
-        const lng = pos.coords.longitude
-        setLatitude(lat.toFixed(6))
-        setLongitude(lng.toFixed(6))
-        setMapsUrl('')
-        clearField('location')
-        clearField('mapsUrl')
-        setLocating(false)
-        void autoFillPlace(lat, lng)
-        toast.show('Position GPS mise à jour', 'success')
-      },
-      () => {
-        setLocating(false)
-        toast.show('GPS non autorisé', 'info')
-      },
-      { enableHighAccuracy: true, timeout: 10000 },
-    )
+    setGpsError('')
+    try {
+      const pos = await getCurrentLocation()
+      if (request !== gpsRequest.current) return
+      const { latitude: lat, longitude: lng } = pos.coords
+      setLatitude(lat.toFixed(6))
+      setLongitude(lng.toFixed(6))
+      setMapsUrl('')
+      clearField('location')
+      clearField('mapsUrl')
+      void autoFillPlace(lat, lng)
+      toast.show('Position GPS mise à jour', 'success')
+    } catch (error) {
+      if (request !== gpsRequest.current) return
+      setGpsError(error instanceof Error ? error.message : 'Localisation indisponible. Collez un lien de carte.')
+    } finally {
+      if (request === gpsRequest.current) setLocating(false)
+    }
   }
 
   async function handleMapsUrlChange(value: string) {
+    gpsRequest.current++
+    setLocating(false)
+    setGpsError('')
     setMapsUrl(value)
     clearField('mapsUrl')
     clearField('location')
@@ -311,6 +318,7 @@ export default function ObservationEditor({ observation: o, onClose }: { observa
                 {errors.locationName && <span className="field-error" role="alert">{errors.locationName}</span>}
               </label>
             )}
+            {gpsError && <p className="field-help" role="alert">{gpsError}</p>}
             {errors.location && <p className="field-error" role="alert">{errors.location}</p>}
           </div>
 

@@ -1,0 +1,4 @@
+{$SITE_ADDRESS} {
+    header Permissions-Policy "geolocation=(self), clipboard-write=(self)"
+    reverse_proxy frontend:80
+}

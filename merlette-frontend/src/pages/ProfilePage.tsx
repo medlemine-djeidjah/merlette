@@ -7,6 +7,7 @@ import { features } from '../config/features'
 import { useAuth } from '../hooks/useAuth'
 import { useToast } from '../context/toast'
 import { formatDate } from '../utils/format'
+import { copyShareLink } from '../utils/share'
 import SocialRail from '../components/layout/SocialRail'
 import Avatar from '../components/common/Avatar'
 import Icon from '../components/common/Icon'
@@ -47,12 +48,8 @@ export default function ProfilePage() {
   })
 
   async function shareProfile() {
-    const url = window.location.href
-    try {
-      await navigator.clipboard.writeText(url)
+    if (await copyShareLink(`/users/${id}`)) {
       toast.show('Lien du profil copié !', 'info')
-    } catch {
-      toast.show(url, 'info')
     }
   }
 

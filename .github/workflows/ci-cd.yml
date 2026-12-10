@@ -56,6 +56,9 @@ jobs:
       - name: Lint frontend
         run: npm run lint
 
+      - name: Check clipboard and location behavior
+        run: node --experimental-strip-types --test scripts/browser-utils.test.mjs
+
       - name: Build frontend
         env:
           VITE_API_URL: /api
@@ -69,9 +72,40 @@ jobs:
           VITE_ADMINISTRATION_ENABLED: 'true'
         run: npm run build
 
+  seed-ci:
+    name: Validate demo seed (PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: seed_test
+          POSTGRES_PASSWORD: seed_test
+          POSTGRES_DB: seed_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U seed_test -d seed_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate seed inputs and repeatable insertion
+        env:
+          SEED_TEST_DATABASE_URL: postgresql://seed_test:seed_test@localhost:5432/seed_test
+        run: python3 -m unittest discover -s scripts -p 'test_seed_demo.py' -v
+      - name: Validate production configuration
+        env:
+          POSTGRES_PASSWORD: config-validation
+          JWT_SECRET: config-validation-only-secret-key
+          SITE_ADDRESS: vps-60d895f0.vps.ovh.net
+        run: |
+          bash -n scripts/deploy.sh
+          docker compose -f docker-compose.yml -f docker-compose.https.yml config --quiet
+          docker run --rm -e SITE_ADDRESS -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
   deploy:
     name: Deploy to Production VPS
-    needs: [backend-ci, frontend-ci]
+    needs: [backend-ci, frontend-ci, seed-ci]
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     concurrency:
@@ -79,7 +113,7 @@ jobs:
       cancel-in-progress: false
     environment:
       name: production
-      url: http://vps-60d895f0.vps.ovh.net
+      url: https://vps-60d895f0.vps.ovh.net
     steps:
       - name: Deploy via SSH
         env:
@@ -103,9 +137,6 @@ jobs:
               cd /opt/merlette
               git fetch origin main
               git reset --hard origin/main
-              docker compose up -d --build --wait --remove-orphans
+              bash scripts/deploy.sh
               docker image prune -f
-              curl -fsS http://127.0.0.1/api/health
-              echo ""
-              curl -fsSI http://127.0.0.1/ | head -n 1
             '

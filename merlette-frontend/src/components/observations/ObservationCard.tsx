@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import type { Observation } from '../../types'
 import { formatDate, relativeTime } from '../../utils/format'
 import { isHttpUrl } from '../../utils/maps'
+import { copyShareLink } from '../../utils/share'
 import { useToast } from '../../context/toast'
 import Avatar from '../common/Avatar'
 import Icon from '../common/Icon'
@@ -12,12 +13,8 @@ export default function ObservationCard({ observation: o }: { observation: Obser
   const toast = useToast()
 
   async function sharePost() {
-    const url = `${window.location.origin}/observations/${o.id}`
-    try {
-      await navigator.clipboard.writeText(url)
+    if (await copyShareLink(`/observations/${o.id}`)) {
       toast.show('Lien copié !', 'info')
-    } catch {
-      toast.show(url, 'info')
     }
   }
 

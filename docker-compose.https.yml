@@ -1,0 +1,36 @@
+# Production: Caddy owns the public ports and renews certificates automatically.
+# docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build --wait
+services:
+  backend:
+    environment:
+      FORWARD_HEADERS_STRATEGY: framework
+      CORS_ORIGINS: https://${SITE_ADDRESS:-vps-60d895f0.vps.ovh.net},${CORS_ORIGINS:-http://localhost:*}
+
+  frontend:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      frontend:
+        condition: service_healthy
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-vps-60d895f0.vps.ovh.net}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - merlette-caddy-data:/data
+      - merlette-caddy-config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2019/config/ >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  merlette-caddy-data:
+  merlette-caddy-config:

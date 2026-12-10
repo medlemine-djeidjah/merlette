@@ -48,4 +48,8 @@ public interface ObservationRepository extends JpaRepository<Observation, Intege
     long countByAuthorId(Integer userId);
 
     long countByAuthorIdAndStatus(Integer userId, ObservationStatus status);
+
+    long countByIdentifiedSpeciesScientificNameIgnoreCase(String scientificName);
+
+    Optional<Observation> findFirstByIdentifiedSpeciesScientificNameIgnoreCaseOrderByCreatedAtDescIdDesc(String scientificName);
 }

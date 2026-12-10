@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { getSpeciesInfo } from '../../api/species'
+import { getSpeciesInfo, getSpeciesObservations } from '../../api/species'
 import type { SpeciesCard } from '../../api/species'
 import Icon from '../common/Icon'
 
@@ -27,6 +27,12 @@ export default function SpeciesDetailModal({
     queryKey: ['species-info', species.scientificName],
     queryFn: () => getSpeciesInfo(species.scientificName, species.commonName, species.categorySlug),
     staleTime: 1000 * 60 * 30,
+  })
+
+  const observations = useQuery({
+    queryKey: ['species-observations', species.scientificName],
+    queryFn: () => getSpeciesObservations(species.scientificName),
+    staleTime: 0,
   })
 
   const data = query.data
@@ -101,14 +107,25 @@ export default function SpeciesDetailModal({
             Wikipédia ↗
           </a>
         )}
-        <Link
-          to={`/?category=${encodeURIComponent(data?.categorySlug || species.categorySlug)}`}
-          className="button button-small"
-          onClick={onClose}
-        >
-          Voir dans le fil
-          <Icon name="arrow" size={14} />
-        </Link>
+        {observations.isPending ? (
+          <span className="field-help" role="status">Recherche d’observations Merlette…</span>
+        ) : observations.isError ? (
+          <button type="button" className="button button-secondary button-small" onClick={() => observations.refetch()}>
+            Réessayer la recherche d’observations
+          </button>
+        ) : observations.data.latestObservationId != null ? (
+          <Link
+            to={`/observations/${observations.data.latestObservationId}`}
+            className="button button-small"
+            onClick={onClose}
+            title={observations.data.count > 1 ? 'Voir la dernière observation identifiée de cette espèce' : undefined}
+          >
+            {observations.data.count > 1 ? 'Voir la dernière observation' : 'Voir l’observation'}
+            <Icon name="arrow" size={14} />
+          </Link>
+        ) : (
+          <span className="field-help">Aucune observation identifiée de cette espèce sur Merlette.</span>
+        )}
       </div>
     </dialog>
   )

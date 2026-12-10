@@ -7,6 +7,7 @@ import { useToast } from '../context/toast'
 import { features } from '../config/features'
 import { formatDate, relativeTime } from '../utils/format'
 import { isHttpUrl, mapLinkForCoords } from '../utils/maps'
+import { copyShareLink } from '../utils/share'
 import SocialRail from '../components/layout/SocialRail'
 import Icon from '../components/common/Icon'
 import Avatar from '../components/common/Avatar'
@@ -40,7 +41,7 @@ export default function ObservationDetailPage() {
     mutationFn: () => deleteObservation(Number(id)),
     onSuccess: async () => {
       await Promise.all(
-        ['observations', 'profile', 'profile-observations', 'profile-identified', 'conversations', 'notifications', 'notification-count', 'moderation-observations'].map(
+        ['observations', 'profile', 'profile-observations', 'profile-identified', 'conversations', 'notifications', 'notification-count', 'moderation-observations', 'species-observations'].map(
           key => cache.invalidateQueries({ queryKey: [key] }),
         ),
       )
@@ -50,12 +51,8 @@ export default function ObservationDetailPage() {
   })
 
   async function share() {
-    const url = window.location.href
-    try {
-      await navigator.clipboard.writeText(url)
+    if (await copyShareLink(`/observations/${id}`)) {
       toast.show('Lien copié dans le presse-papiers !', 'info')
-    } catch {
-      toast.show(url, 'info')
     }
   }
 

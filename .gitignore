@@ -23,3 +23,7 @@ Thumbs.db
 *.vbak
 *.vpp.bak_*
 *.vpp.lck
+
+# Sauvegardes privées créées avant le seed de production
+/backups/
+__pycache__/

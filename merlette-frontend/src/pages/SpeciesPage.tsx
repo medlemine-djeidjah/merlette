@@ -112,7 +112,7 @@ export default function SpeciesPage() {
                         <em className="species-latin">{item.scientificName}</em>
                         {item.observationsCount != null && item.observationsCount > 0 && (
                           <span className="species-card-meta">
-                            {item.observationsCount.toLocaleString('fr-FR')} obs.
+                            {item.observationsCount.toLocaleString('fr-FR')} obs. iNaturalist
                           </span>
                         )}
                       </div>

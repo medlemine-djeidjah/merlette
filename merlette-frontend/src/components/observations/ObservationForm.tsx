@@ -7,6 +7,7 @@ import { createObservation, resolveMapsUrl, reverseGeocode } from '../../api/obs
 import { errorMessage, extractFieldErrors } from '../../api/client'
 import { useToast } from '../../context/toast'
 import { localToday } from '../../utils/format'
+import { getCurrentLocation } from '../../utils/geolocation'
 import { extractPlaceFromMapsUrl, mapLinkForCoords, parseMapsUrl } from '../../utils/maps'
 import { validateImageFile, validateObservationFields } from '../../utils/validation'
 import type { FieldErrors } from '../../utils/validation'
@@ -15,7 +16,7 @@ import { ErrorState } from '../common/Feedback'
 import Icon from '../common/Icon'
 
 type LocationMode = 'gps' | 'url'
-type GpsState = 'idle' | 'requesting' | 'granted' | 'denied' | 'unavailable'
+type GpsState = 'idle' | 'requesting' | 'granted' | 'error'
 
 export default function ObservationForm() {
   const categories = useQuery({ queryKey: ['categories'], queryFn: getCategories })
@@ -32,8 +33,10 @@ export default function ObservationForm() {
   const [geocoding, setGeocoding] = useState(false)
   const [description, setDescription] = useState('')
 
-  const [locationMode, setLocationMode] = useState<LocationMode>(() => (typeof navigator !== 'undefined' && 'geolocation' in navigator ? 'gps' : 'url'))
-  const [gpsState, setGpsState] = useState<GpsState>(() => (typeof navigator !== 'undefined' && 'geolocation' in navigator ? 'requesting' : 'unavailable'))
+  const [locationMode, setLocationMode] = useState<LocationMode>('gps')
+  const [gpsState, setGpsState] = useState<GpsState>('idle')
+  const [gpsError, setGpsError] = useState('')
+  const gpsRequest = useRef(0)
   const [latitude, setLatitude] = useState('')
   const [longitude, setLongitude] = useState('')
   const [mapsUrl, setMapsUrl] = useState('')
@@ -45,14 +48,17 @@ export default function ObservationForm() {
   const cache = useQueryClient()
   const navigate = useNavigate()
   const mutation = useMutation({ mutationFn: createObservation })
-  const didAutoRequest = useRef(false)
 
   const parsedMapLink = mapsUrl.trim() ? parseMapsUrl(mapsUrl) : null
   const mapsProvider = parsedMapLink?.provider || ''
 
   useEffect(() => {
     const tracked = urls.current
-    return () => tracked.forEach(url => URL.revokeObjectURL(url))
+    const requestTracker = gpsRequest
+    return () => {
+      tracked.forEach(url => URL.revokeObjectURL(url))
+      requestTracker.current++
+    }
   }, [])
 
   const clearField = useCallback((name: string) => {
@@ -84,57 +90,30 @@ export default function ObservationForm() {
     }
   }, [])
 
-  const requestGps = useCallback((silentError = false) => {
-    if (!navigator.geolocation) {
-      setGpsState('unavailable')
-      setLocationMode('url')
-      return
-    }
+  async function requestGps() {
+    if (gpsState === 'requesting') return
+    const request = ++gpsRequest.current
     setGpsState('requesting')
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        const lat = pos.coords.latitude
-        const lng = pos.coords.longitude
-        setLatitude(lat.toFixed(6))
-        setLongitude(lng.toFixed(6))
-        setGpsState('granted')
-        setLocationMode('gps')
-        clearField('location')
-        clearField('latitude')
-        clearField('longitude')
-        void fillPlaceFromCoords(lat, lng)
-        if (!silentError) toast.show('Position GPS détectée', 'success')
-      },
-      err => {
-        setGpsState(err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable')
-        setLocationMode('url')
-        if (!silentError) toast.show('GPS indisponible — collez un lien de carte', 'info')
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-    )
-  }, [clearField, fillPlaceFromCoords, toast])
-
-  useEffect(() => {
-    if (didAutoRequest.current || !navigator.geolocation) return
-    didAutoRequest.current = true
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        const lat = pos.coords.latitude
-        const lng = pos.coords.longitude
-        setLatitude(lat.toFixed(6))
-        setLongitude(lng.toFixed(6))
-        setGpsState('granted')
-        setLocationMode('gps')
-        clearField('location')
-        void fillPlaceFromCoords(lat, lng)
-      },
-      err => {
-        setGpsState(err.code === err.PERMISSION_DENIED ? 'denied' : 'unavailable')
-        setLocationMode('url')
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 },
-    )
-  }, [clearField, fillPlaceFromCoords])
+    setGpsError('')
+    try {
+      const pos = await getCurrentLocation()
+      if (request !== gpsRequest.current) return
+      const { latitude: lat, longitude: lng } = pos.coords
+      setLatitude(lat.toFixed(6))
+      setLongitude(lng.toFixed(6))
+      setMapsUrl('')
+      setGpsState('granted')
+      clearField('location')
+      clearField('latitude')
+      clearField('longitude')
+      void fillPlaceFromCoords(lat, lng)
+      toast.show('Position GPS détectée', 'success')
+    } catch (error) {
+      if (request !== gpsRequest.current) return
+      setGpsState('error')
+      setGpsError(error instanceof Error ? error.message : 'Localisation indisponible. Collez un lien de carte.')
+    }
+  }
 
   useEffect(() => {
     if (locationMode !== 'url') return
@@ -369,7 +348,7 @@ export default function ObservationForm() {
             )}
           </section>
 
-          {/* Localisation (GPS auto + reverse geocoding OR Maps URL) */}
+          {/* Localisation demandée par l’utilisateur, ou lien de carte. */}
           <section id="location-panel" className={`panel ${errors.location || errors.mapsUrl ? 'panel-invalid' : ''}`}>
             <div className="panel-heading">
               <h2>Localisation *</h2>
@@ -381,7 +360,6 @@ export default function ObservationForm() {
                   className={locationMode === 'gps' ? 'active' : ''}
                   onClick={() => {
                     setLocationMode('gps')
-                    if (gpsState !== 'granted') requestGps(false)
                   }}
                 >
                   <Icon name="locate" size={14} /> GPS
@@ -391,7 +369,12 @@ export default function ObservationForm() {
                   role="tab"
                   aria-selected={locationMode === 'url'}
                   className={locationMode === 'url' ? 'active' : ''}
-                  onClick={() => setLocationMode('url')}
+                  onClick={() => {
+                    gpsRequest.current++
+                    setGpsState('idle')
+                    setGpsError('')
+                    setLocationMode('url')
+                  }}
                 >
                   <Icon name="pin" size={14} /> Lien carte
                 </button>
@@ -404,7 +387,7 @@ export default function ObservationForm() {
                   {gpsState === 'requesting' ? (
                     <div className="location-status-row">
                       <Icon name="locate" size={18} />
-                      <span>Autorisation GPS…</span>
+                      <span role="status">Recherche de position… Acceptez la demande du navigateur.</span>
                     </div>
                   ) : gpsState === 'granted' && hasValidGps ? (
                     <div className="location-status-row">
@@ -424,9 +407,11 @@ export default function ObservationForm() {
                   ) : (
                     <div className="location-status-row">
                       <Icon name="locate" size={18} />
-                      <span style={{ flex: 1 }}>GPS non autorisé</span>
-                      <button type="button" className="button button-small" onClick={() => requestGps(false)}>
-                        Autoriser
+                      <span style={{ flex: 1 }} role={gpsError ? 'alert' : undefined}>
+                        {gpsError || 'Utilisez votre position actuelle si vous êtes sur le lieu de l’observation.'}
+                      </span>
+                      <button type="button" className="button button-small" onClick={requestGps}>
+                        {gpsError ? 'Réessayer' : 'Utiliser ma position'}
                       </button>
                     </div>
                   )}
